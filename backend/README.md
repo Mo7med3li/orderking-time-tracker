@@ -1,3 +1,117 @@
-﻿# OrderKing Time Tracker — Backend
+# OrderKing Time Tracker — Backend
 
-Fastify + TypeScript API shell. Schema, seed, and auth land in later commits.
+Fastify + TypeScript REST API. Folder layout mirrors a feature-module Express backend (`modules/`, `middlewares/`, `services/`, Zod `schema/`) adapted for Fastify + Supabase.
+
+## Setup
+
+### 1. Supabase project
+
+1. Create a free project at [supabase.com](https://supabase.com).
+2. Open **SQL Editor** → New query.
+3. Paste the full contents of [`supabase/schema.sql`](./supabase/schema.sql) → **Run**.
+4. Open **Project Settings → API** and copy:
+   - Project URL → `SUPABASE_URL`
+   - `anon` `public` key → `SUPABASE_ANON_KEY`
+   - `service_role` key → `SUPABASE_SERVICE_ROLE_KEY` (server only — never put this in mobile/dashboard)
+
+### 2. Environment
+
+```bash
+cp .env.example .env
+# fill SUPABASE_* values
+```
+
+### 3. Install, seed, run
+
+```bash
+npm install
+npm run seed
+npm run dev
+```
+
+API listens on `http://localhost:3000` by default.
+
+## Test credentials (after `npm run seed`)
+
+| Role | Email | Password |
+|------|--------|----------|
+| Admin | `admin@orderking.local` | `Password123!` |
+| Employee | `employee1@orderking.local` | `Password123!` |
+| Employees 2–5 | `employee2@orderking.local` … `employee5@orderking.local` | `Password123!` |
+
+Seed creates ~2 weeks of weekday shifts/entries for each employee, including **late** clock-ins and **overtime**, plus mixed `pending` / `approved` / `corrected` statuses.
+
+Re-running `npm run seed` keeps Auth users/profiles and rebuilds employee shifts/entries.
+
+## Scripts
+
+| Script | What it does |
+|--------|----------------|
+| `npm run dev` | Start with hot reload (`tsx watch`) |
+| `npm run build` | Compile to `dist/` |
+| `npm start` | Run compiled server |
+| `npm run seed` | Create demo Auth users + sample shifts/entries |
+
+## Structure
+
+```
+src/
+  index.ts              # entry → bootstrap
+  app.ts                # Fastify app + route registration
+  middlewares/          # auth, error handler
+  common/               # enums + shared Zod fields
+  modules/              # auth, shifts, time-entries, reports
+  lib/supabase.ts       # Supabase clients (anon + service role)
+  utils/response/       # PDF error shape helpers
+scripts/
+  seed.ts               # seed entry (fail closed on errors)
+  seed-helpers.ts       # single-purpose seed helpers
+supabase/
+  schema.sql            # tables, indexes, RLS, default break rule
+```
+
+## Auth API (smoke test)
+
+With `npm run dev` running:
+
+```powershell
+# Login (seeded employee)
+Invoke-RestMethod -Uri http://localhost:3000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"employee1@orderking.local","password":"Password123!"}'
+
+# /me — paste accessToken from the login response
+$token = "PASTE_ACCESS_TOKEN"
+Invoke-RestMethod -Uri http://localhost:3000/auth/me -Headers @{ Authorization = "Bearer $token" }
+
+# Fail closed: no token → 401
+try { Invoke-RestMethod -Uri http://localhost:3000/auth/me } catch { $_.ErrorDetails.Message }
+
+# Fail closed: wrong password → 401
+try {
+  Invoke-RestMethod -Uri http://localhost:3000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"employee1@orderking.local","password":"wrong"}'
+} catch { $_.ErrorDetails.Message }
+```
+
+Expected login body shape:
+
+```json
+{
+  "accessToken": "...",
+  "user": {
+    "id": "...",
+    "email": "employee1@orderking.local",
+    "name": "Amira Hassan",
+    "role": "employee",
+    "weeklyTargetHours": 40
+  }
+}
+```
+
+`POST /auth/forgot-password` always returns a generic success message. Actual email delivery needs Supabase Auth email settings.
+
+## Failure notes
+
+- Missing `.env` keys → seed exits with code 1 (fail closed).
+- Schema not applied → seed fails on missing tables; run `schema.sql` first.
+- RLS is enabled; the API/seed use the **service role**, which bypasses RLS. Clients must not use the service role key.
+- Invalid/missing JWT on protected routes → `{ statusCode: 401, error, message }`.
+- Duplicate register email → `{ statusCode: 409, error: "Conflict", message }`.
