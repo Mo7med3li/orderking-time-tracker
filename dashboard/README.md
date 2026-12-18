@@ -1,8 +1,8 @@
 # OrderKing Time Tracker — Admin Dashboard
 
-Vite + React + TypeScript + Tailwind. Structure mirrors br-clubs-admin-portal habits: central `axios/api-client`, domain `apis/`, `pages/`, `components/layout`.
+Vite + React + TypeScript + Tailwind. Layout uses a central `axios/api-client`, domain `apis/` modules, `pages/`, and `components/layout`.
 
-Routing uses **TanStack Router** (file routes under `src/routes/`). The OrderKing brief does not lock a router; TanStack matches the TanStack tooling already used in day-to-day admin work.
+Routing uses **TanStack Router** (file routes under `src/routes/`).
 
 ## Setup
 

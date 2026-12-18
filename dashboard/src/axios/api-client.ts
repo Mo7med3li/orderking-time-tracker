@@ -28,7 +28,7 @@ apiClient.interceptors.response.use(
   },
 );
 
-/** Single entry for app code — same idea as br-clubs fetchData. */
+/** Single HTTP entry for app code (base URL, auth header, 401 handling). */
 export async function fetchData<T>(
   url: string,
   method: AxiosRequestConfig["method"] = "GET",

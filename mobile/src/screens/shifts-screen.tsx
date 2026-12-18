@@ -4,7 +4,7 @@ export function ShiftsScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Shifts</Text>
-      <Text style={styles.subtitle}>Upcoming planned shifts placeholder.</Text>
+      <Text style={styles.subtitle}>Your upcoming planned shifts.</Text>
     </View>
   );
 }

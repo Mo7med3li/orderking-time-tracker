@@ -4,7 +4,7 @@ export function ProfileScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Profile</Text>
-      <Text style={styles.subtitle}>Auth / logout UI lands with the auth step.</Text>
+      <Text style={styles.subtitle}>Account details and sign out.</Text>
     </View>
   );
 }

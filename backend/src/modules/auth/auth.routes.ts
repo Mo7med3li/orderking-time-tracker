@@ -14,10 +14,7 @@ import type {
   RegisterBody,
 } from "./schema/auth.validation";
 
-/**
- * Same job as social-backend auth.controller.ts — HTTP verbs only; logic in service.
- * Validation runs in preHandler (like social-backend validationMiddleware).
- */
+/** HTTP verbs only — business rules live in auth.service. */
 export async function authRoutes(app: FastifyInstance) {
   app.post(
     "/register",
