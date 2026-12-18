@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { authMiddleware } from "../../middlewares/auth.middleware";
+import { validationMiddleware } from "../../middlewares/validation.middleware";
 import { AppError } from "../../utils/response/error.response";
 import authService from "./services/auth.service";
 import {
@@ -14,24 +15,33 @@ import type {
 } from "./schema/auth.validation";
 
 /**
- * Auth routes with inline Zod parse.
- * Shared validationMiddleware lands in the next commit.
+ * Same job as social-backend auth.controller.ts — HTTP verbs only; logic in service.
+ * Validation runs in preHandler (like social-backend validationMiddleware).
  */
 export async function authRoutes(app: FastifyInstance) {
-  app.post("/register", async (request) => {
-    const body = registerSchema.body.parse(request.body) as RegisterBody;
-    return authService.register(body);
-  });
+  app.post(
+    "/register",
+    { preHandler: [validationMiddleware(registerSchema)] },
+    async (request) => {
+      return authService.register(request.body as RegisterBody);
+    },
+  );
 
-  app.post("/login", async (request) => {
-    const body = loginSchema.body.parse(request.body) as LoginBody;
-    return authService.login(body);
-  });
+  app.post(
+    "/login",
+    { preHandler: [validationMiddleware(loginSchema)] },
+    async (request) => {
+      return authService.login(request.body as LoginBody);
+    },
+  );
 
-  app.post("/forgot-password", async (request) => {
-    const body = forgotPasswordSchema.body.parse(request.body) as ForgotPasswordBody;
-    return authService.forgotPassword(body);
-  });
+  app.post(
+    "/forgot-password",
+    { preHandler: [validationMiddleware(forgotPasswordSchema)] },
+    async (request) => {
+      return authService.forgotPassword(request.body as ForgotPasswordBody);
+    },
+  );
 
   app.get("/me", { preHandler: [authMiddleware] }, async (request) => {
     if (!request.authUser) {
