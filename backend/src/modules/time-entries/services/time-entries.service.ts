@@ -1,0 +1,291 @@
+import { getSupabaseService } from "../../../lib/supabase";
+import { AppError } from "../../../utils/response/error.response";
+import type { AuthUser } from "../../../middlewares/auth.middleware";
+import type { MyEntriesQuery } from "../schema/time-entries.validation";
+
+export type TimeEntryRow = {
+  id: string;
+  user_id: string;
+  shift_id: string | null;
+  clock_in: string;
+  clock_out: string | null;
+  status: "pending" | "approved" | "corrected";
+  corrected_by: string | null;
+  correction_note: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+class TimeEntriesService {
+  /**
+   * Opens a new time entry for the user.
+   * Rejects if one is already open (clock_out is null).
+   */
+  clockIn = async (user: AuthUser): Promise<TimeEntryRow> => {
+    const supabase = getSupabaseService();
+    const open = await this.findOpenEntry(user.id);
+    if (open) {
+      throw new AppError(
+        409,
+        "Conflict",
+        "You already have an open time entry. Clock out before clocking in again.",
+      );
+    }
+
+    const shiftId = await this.findTodaysShiftId(user.id);
+    const now = new Date().toISOString();
+
+    const { data, error } = await supabase
+      .from("time_entries")
+      .insert({
+        user_id: user.id,
+        shift_id: shiftId,
+        clock_in: now,
+        status: "pending",
+      })
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      throw new AppError(
+        500,
+        "Internal Server Error",
+        error?.message ?? "Could not clock in",
+      );
+    }
+
+    return data as TimeEntryRow;
+  };
+
+  /**
+   * Closes the user's open entry. May include a break-rule warning.
+   */
+  clockOut = async (
+    user: AuthUser,
+  ): Promise<{ entry: TimeEntryRow; breakRuleWarning: string | null }> => {
+    const supabase = getSupabaseService();
+    const open = await this.findOpenEntry(user.id);
+    if (!open) {
+      throw new AppError(400, "Bad Request", "No open time entry to clock out");
+    }
+
+    const runningBreak = await this.findRunningBreakForEntry(open.id);
+    if (runningBreak) {
+      throw new AppError(
+        409,
+        "Conflict",
+        "End your running break before clocking out",
+      );
+    }
+
+    const clockOut = new Date().toISOString();
+    const { data, error } = await supabase
+      .from("time_entries")
+      .update({ clock_out: clockOut })
+      .eq("id", open.id)
+      .eq("user_id", user.id)
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      throw new AppError(
+        500,
+        "Internal Server Error",
+        error?.message ?? "Could not clock out",
+      );
+    }
+
+    const entry = data as TimeEntryRow;
+    const breakRuleWarning = await this.buildBreakRuleWarning(entry);
+
+    return { entry, breakRuleWarning };
+  };
+
+  listMine = async (user: AuthUser, query: MyEntriesQuery) => {
+    const supabase = getSupabaseService();
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const from = (page - 1) * limit;
+    const to = from + limit - 1;
+
+    const { data, error, count } = await supabase
+      .from("time_entries")
+      .select("*", { count: "exact" })
+      .eq("user_id", user.id)
+      .order("clock_in", { ascending: false })
+      .range(from, to);
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return {
+      items: (data ?? []) as TimeEntryRow[],
+      page,
+      limit,
+      total: count ?? 0,
+    };
+  };
+
+  /** Returns the open entry for a user, or null. */
+  findOpenEntry = async (userId: string): Promise<TimeEntryRow | null> => {
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("time_entries")
+      .select("*")
+      .eq("user_id", userId)
+      .is("clock_out", null)
+      .maybeSingle();
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return (data as TimeEntryRow | null) ?? null;
+  };
+
+  getOwnedEntryOrThrow = async (
+    entryId: string,
+    userId: string,
+  ): Promise<TimeEntryRow> => {
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("time_entries")
+      .select("*")
+      .eq("id", entryId)
+      .maybeSingle();
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    if (!data) {
+      throw new AppError(404, "Not Found", "Time entry not found");
+    }
+
+    const entry = data as TimeEntryRow;
+    if (entry.user_id !== userId) {
+      throw new AppError(403, "Forbidden", "You do not own this time entry");
+    }
+
+    return entry;
+  };
+
+  private findRunningBreakForEntry = async (
+    timeEntryId: string,
+  ): Promise<{ id: string } | null> => {
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("breaks")
+      .select("id")
+      .eq("time_entry_id", timeEntryId)
+      .is("end_at", null)
+      .maybeSingle();
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return data;
+  };
+
+  /**
+   * Links clock-in to today's planned shift when one exists (UTC calendar day).
+   */
+  private findTodaysShiftId = async (userId: string): Promise<string | null> => {
+    const supabase = getSupabaseService();
+    const start = startOfUtcDay(new Date());
+    const end = addUtcDays(start, 1);
+
+    const { data, error } = await supabase
+      .from("shifts")
+      .select("id")
+      .eq("user_id", userId)
+      .eq("status", "planned")
+      .gte("planned_start", start.toISOString())
+      .lt("planned_start", end.toISOString())
+      .order("planned_start", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return data?.id ?? null;
+  };
+
+  private buildBreakRuleWarning = async (
+    entry: TimeEntryRow,
+  ): Promise<string | null> => {
+    if (!entry.clock_out) {
+      return null;
+    }
+
+    const supabase = getSupabaseService();
+    const { data: rule, error: ruleError } = await supabase
+      .from("break_rules")
+      .select("min_work_minutes, required_break_minutes")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (ruleError) {
+      throw new AppError(500, "Internal Server Error", ruleError.message);
+    }
+
+    if (!rule) {
+      return null;
+    }
+
+    const { data: breaks, error: breaksError } = await supabase
+      .from("breaks")
+      .select("start_at, end_at")
+      .eq("time_entry_id", entry.id);
+
+    if (breaksError) {
+      throw new AppError(500, "Internal Server Error", breaksError.message);
+    }
+
+    const clockInMs = new Date(entry.clock_in).getTime();
+    const clockOutMs = new Date(entry.clock_out).getTime();
+    let breakMs = 0;
+
+    for (const row of breaks ?? []) {
+      if (!row.end_at) {
+        continue;
+      }
+      breakMs +=
+        new Date(row.end_at).getTime() - new Date(row.start_at).getTime();
+    }
+
+    const workedMinutes = Math.max(
+      0,
+      Math.round((clockOutMs - clockInMs - breakMs) / 60_000),
+    );
+    const breakMinutes = Math.round(breakMs / 60_000);
+
+    if (
+      workedMinutes >= rule.min_work_minutes &&
+      breakMinutes < rule.required_break_minutes
+    ) {
+      return `Break rule not met: at least ${rule.required_break_minutes} minutes of break are required after ${rule.min_work_minutes} minutes of work (worked ${workedMinutes}m, broke ${breakMinutes}m).`;
+    }
+
+    return null;
+  };
+}
+
+function startOfUtcDay(date: Date): Date {
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+  );
+}
+
+function addUtcDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+}
+
+export default new TimeEntriesService();
