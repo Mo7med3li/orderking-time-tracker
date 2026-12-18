@@ -1,0 +1,2 @@
+﻿-- OrderKing Time Tracker schema
+-- Placeholder for scaffold. Full tables land in the schema commit.
