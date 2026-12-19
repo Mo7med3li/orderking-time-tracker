@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppDashboardRouteImport } from './routes/_app/dashboard'
+import { Route as AppDesignSystemRouteImport } from './routes/_app/design-system'
 import { Route as AppReportsRouteImport } from './routes/_app/reports'
 import { Route as AppShiftsRouteImport } from './routes/_app/shifts'
 import { Route as AppTimeEntriesRouteImport } from './routes/_app/time-entries'
@@ -36,6 +37,11 @@ const AppDashboardRoute = AppDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AppRoute,
 } as any)
+const AppDesignSystemRoute = AppDesignSystemRouteImport.update({
+  id: '/design-system',
+  path: '/design-system',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppReportsRoute = AppReportsRouteImport.update({
   id: '/reports',
   path: '/reports',
@@ -56,6 +62,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/dashboard': typeof AppDashboardRoute
+  '/design-system': typeof AppDesignSystemRoute
   '/reports': typeof AppReportsRoute
   '/shifts': typeof AppShiftsRoute
   '/time-entries': typeof AppTimeEntriesRoute
@@ -64,6 +71,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/dashboard': typeof AppDashboardRoute
+  '/design-system': typeof AppDesignSystemRoute
   '/reports': typeof AppReportsRoute
   '/shifts': typeof AppShiftsRoute
   '/time-entries': typeof AppTimeEntriesRoute
@@ -74,6 +82,7 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/design-system': typeof AppDesignSystemRoute
   '/_app/reports': typeof AppReportsRoute
   '/_app/shifts': typeof AppShiftsRoute
   '/_app/time-entries': typeof AppTimeEntriesRoute
@@ -81,15 +90,29 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/' | '/login' | '/dashboard' | '/reports' | '/shifts' | '/time-entries'
+    | '/'
+    | '/login'
+    | '/dashboard'
+    | '/design-system'
+    | '/reports'
+    | '/shifts'
+    | '/time-entries'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/login' | '/dashboard' | '/reports' | '/shifts' | '/time-entries'
+  to:
+    | '/'
+    | '/login'
+    | '/dashboard'
+    | '/design-system'
+    | '/reports'
+    | '/shifts'
+    | '/time-entries'
   id:
     | '__root__'
     | '/'
     | '/_app'
     | '/login'
     | '/_app/dashboard'
+    | '/_app/design-system'
     | '/_app/reports'
     | '/_app/shifts'
     | '/_app/time-entries'
@@ -131,6 +154,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppDashboardRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/design-system': {
+      id: '/_app/design-system'
+      path: '/design-system'
+      fullPath: '/design-system'
+      preLoaderRoute: typeof AppDesignSystemRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/reports': {
       id: '/_app/reports'
       path: '/reports'
@@ -157,6 +187,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppDashboardRoute: typeof AppDashboardRoute
+  AppDesignSystemRoute: typeof AppDesignSystemRoute
   AppReportsRoute: typeof AppReportsRoute
   AppShiftsRoute: typeof AppShiftsRoute
   AppTimeEntriesRoute: typeof AppTimeEntriesRoute
@@ -164,6 +195,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppDashboardRoute: AppDashboardRoute,
+  AppDesignSystemRoute: AppDesignSystemRoute,
   AppReportsRoute: AppReportsRoute,
   AppShiftsRoute: AppShiftsRoute,
   AppTimeEntriesRoute: AppTimeEntriesRoute,
