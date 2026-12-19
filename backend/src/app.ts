@@ -35,7 +35,7 @@ export async function bootstrap() {
         return;
       }
       try {
-        done(null, JSON.parse(body));
+        done(null, JSON.parse(body.toString()));
       } catch (error) {
         done(error as Error, undefined);
       }
