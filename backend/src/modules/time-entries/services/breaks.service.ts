@@ -116,6 +116,26 @@ class BreaksService {
 
     return (data as BreakRow | null) ?? null;
   };
+
+  /** Active company break rule for in-app display (e.g. 30 min after 6 h). */
+  getActiveRule = async (): Promise<{
+    min_work_minutes: number;
+    required_break_minutes: number;
+  } | null> => {
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("break_rules")
+      .select("min_work_minutes, required_break_minutes")
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return data;
+  };
 }
 
 export default new BreaksService();

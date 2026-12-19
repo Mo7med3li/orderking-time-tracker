@@ -21,6 +21,13 @@ export type TimeEntryRow = {
   updated_at: string;
 };
 
+/** Entry plus break/work totals for list UIs (History, admin table). */
+export type TimeEntryListItem = TimeEntryRow & {
+  break_minutes: number;
+  /** Net worked minutes after breaks; null while still clocked in. */
+  worked_minutes: number | null;
+};
+
 class TimeEntriesService {
   /**
    * Opens a new time entry for the user.
@@ -124,8 +131,12 @@ class TimeEntriesService {
       throw new AppError(500, "Internal Server Error", error.message);
     }
 
+    const items = await this.attachBreakSummaries(
+      (data ?? []) as TimeEntryRow[],
+    );
+
     return {
-      items: (data ?? []) as TimeEntryRow[],
+      items,
       page,
       limit,
       total: count ?? 0,
@@ -166,8 +177,12 @@ class TimeEntriesService {
       throw new AppError(500, "Internal Server Error", error.message);
     }
 
+    const items = await this.attachBreakSummaries(
+      (data ?? []) as TimeEntryRow[],
+    );
+
     return {
-      items: (data ?? []) as TimeEntryRow[],
+      items,
       page,
       limit,
       total: count ?? 0,
@@ -323,6 +338,67 @@ class TimeEntriesService {
     }
 
     return data;
+  };
+
+  /**
+   * Batch-loads breaks for the page of entries and attaches totals.
+   * Open breaks count elapsed time until now (fail-open for display, not payroll).
+   */
+  private attachBreakSummaries = async (
+    entries: TimeEntryRow[],
+  ): Promise<TimeEntryListItem[]> => {
+    if (entries.length === 0) {
+      return [];
+    }
+
+    const supabase = getSupabaseService();
+    const ids = entries.map((entry) => entry.id);
+    const { data, error } = await supabase
+      .from("breaks")
+      .select("time_entry_id, start_at, end_at")
+      .in("time_entry_id", ids);
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    const byEntry = new Map<
+      string,
+      { start_at: string; end_at: string | null }[]
+    >();
+    for (const row of data ?? []) {
+      const list = byEntry.get(row.time_entry_id) ?? [];
+      list.push({ start_at: row.start_at, end_at: row.end_at });
+      byEntry.set(row.time_entry_id, list);
+    }
+
+    const now = Date.now();
+    return entries.map((entry) => {
+      const breaks = byEntry.get(entry.id) ?? [];
+      let breakMs = 0;
+      for (const row of breaks) {
+        const endMs = row.end_at ? new Date(row.end_at).getTime() : now;
+        breakMs += Math.max(0, endMs - new Date(row.start_at).getTime());
+      }
+      const breakMinutes = Math.round(breakMs / 60_000);
+
+      let workedMinutes: number | null = null;
+      if (entry.clock_out) {
+        const spanMs =
+          new Date(entry.clock_out).getTime() -
+          new Date(entry.clock_in).getTime();
+        workedMinutes = Math.max(
+          0,
+          Math.round((spanMs - breakMs) / 60_000),
+        );
+      }
+
+      return {
+        ...entry,
+        break_minutes: breakMinutes,
+        worked_minutes: workedMinutes,
+      };
+    });
   };
 
   /**

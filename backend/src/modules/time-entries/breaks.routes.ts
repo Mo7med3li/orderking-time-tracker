@@ -9,6 +9,13 @@ import {
 import breaksService from "./services/breaks.service";
 
 export async function breaksRoutes(app: FastifyInstance) {
+  // Static path before /:id/end so "rules" is not parsed as an id.
+  app.get(
+    "/rules",
+    { preHandler: [authMiddleware] },
+    async () => breaksService.getActiveRule(),
+  );
+
   app.patch(
     "/:id/end",
     {
