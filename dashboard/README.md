@@ -4,7 +4,7 @@ Vite + React + TypeScript + Tailwind. Layout uses a central `axios/api-client`, 
 
 Routing uses **TanStack Router** (file routes under `src/routes/`).
 
-Forms use **TanStack Form** + **Zod**. Server state uses **TanStack Query**. Tables use **TanStack Table**. UI primitives come from **shadcn**.
+Forms use **TanStack Form** + **Zod**. Server state uses **TanStack Query**. Tables use **TanStack Table**. UI primitives come from **shadcn**. Screens import composed controls from `@/components/v2`, not from a file inside that folder.
 
 ## Setup
 
@@ -16,6 +16,8 @@ npm run dev
 
 App: `http://localhost:5173`
 
+Component gallery (not in the sidebar): `http://localhost:5173/design-system`
+
 ## Structure
 
 ```
@@ -26,9 +28,12 @@ src/
   pages/                        # screen UI
   components/layout/            # sidebar shell
   components/ui/                # shadcn primitives
+  components/v2/                # dashboard kit: button, field, modal, table, charts
   providers/query-provider.tsx  # QueryClient, mutation toasts, cache invalidation
   lib/utils.ts                  # cn()
   hooks/ store/ types/ utils/
 ```
 
-Mutation screens should set `meta.successMessage` / `meta.errorMessage` / `meta.invalidatesQueries`. The QueryProvider toasts those; pages should not toast mutations by hand. Query failures stay on the page.
+Mutation screens should set `meta.successMessage` / `meta.errorMessage` / `meta.invalidatesQueries`. The QueryProvider toasts those; pages should not toast mutations by hand. Query failures stay on the page (`EmptyState` error + retry).
+
+Charts read colors only from `chart-theme`. Bars start at zero. Every chart can switch to a table of the same numbers.
