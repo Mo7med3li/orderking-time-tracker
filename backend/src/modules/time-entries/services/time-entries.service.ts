@@ -1,7 +1,11 @@
 import { getSupabaseService } from "../../../lib/supabase";
 import { AppError } from "../../../utils/response/error.response";
 import type { AuthUser } from "../../../middlewares/auth.middleware";
-import type { MyEntriesQuery } from "../schema/time-entries.validation";
+import type {
+  AdminEntriesQuery,
+  CorrectTimeEntryBody,
+  MyEntriesQuery,
+} from "../schema/time-entries.validation";
 
 export type TimeEntryRow = {
   id: string;
@@ -127,6 +131,121 @@ class TimeEntriesService {
     };
   };
 
+  /**
+   * Admin list with optional filters and pagination.
+   */
+  listAll = async (query: AdminEntriesQuery) => {
+    const supabase = getSupabaseService();
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const from = (page - 1) * limit;
+    const to = from + limit - 1;
+
+    let builder = supabase
+      .from("time_entries")
+      .select("*", { count: "exact" })
+      .order("clock_in", { ascending: false });
+
+    if (query.userId) {
+      builder = builder.eq("user_id", query.userId);
+    }
+    if (query.status) {
+      builder = builder.eq("status", query.status);
+    }
+    if (query.from) {
+      builder = builder.gte("clock_in", query.from);
+    }
+    if (query.to) {
+      builder = builder.lte("clock_in", query.to);
+    }
+
+    const { data, error, count } = await builder.range(from, to);
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return {
+      items: (data ?? []) as TimeEntryRow[],
+      page,
+      limit,
+      total: count ?? 0,
+    };
+  };
+
+  /**
+   * Approves a closed entry. Already-approved rows stay fail-closed with 409.
+   */
+  approve = async (entryId: string): Promise<TimeEntryRow> => {
+    const entry = await this.getByIdOrThrow(entryId);
+    this.assertClosed(entry, "approve");
+
+    if (entry.status === "approved") {
+      throw new AppError(409, "Conflict", "This time entry is already approved");
+    }
+
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("time_entries")
+      .update({ status: "approved" })
+      .eq("id", entryId)
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      throw new AppError(
+        500,
+        "Internal Server Error",
+        error?.message ?? "Could not approve time entry",
+      );
+    }
+
+    return data as TimeEntryRow;
+  };
+
+  /**
+   * Corrects clock times on a closed entry. Note is required by schema + DB.
+   */
+  correct = async (
+    admin: AuthUser,
+    entryId: string,
+    body: CorrectTimeEntryBody,
+  ): Promise<TimeEntryRow> => {
+    const entry = await this.getByIdOrThrow(entryId);
+    this.assertClosed(entry, "correct");
+
+    const clockIn = body.clockIn ?? entry.clock_in;
+    const clockOut = body.clockOut ?? entry.clock_out;
+
+    if (!clockOut || new Date(clockOut) <= new Date(clockIn)) {
+      throw new AppError(400, "Bad Request", "clockOut must be after clockIn");
+    }
+
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("time_entries")
+      .update({
+        clock_in: clockIn,
+        clock_out: clockOut,
+        status: "corrected",
+        corrected_by: admin.id,
+        correction_note: body.correctionNote,
+      })
+      .eq("id", entryId)
+      .select("*")
+      .single();
+
+    if (error || !data) {
+      throw new AppError(
+        500,
+        "Internal Server Error",
+        error?.message ?? "Could not correct time entry",
+      );
+    }
+
+    return data as TimeEntryRow;
+  };
+
   /** Returns the open entry for a user, or null. */
   findOpenEntry = async (userId: string): Promise<TimeEntryRow | null> => {
     const supabase = getSupabaseService();
@@ -169,6 +288,38 @@ class TimeEntriesService {
     }
 
     return entry;
+  };
+
+  private getByIdOrThrow = async (entryId: string): Promise<TimeEntryRow> => {
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("time_entries")
+      .select("*")
+      .eq("id", entryId)
+      .maybeSingle();
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    if (!data) {
+      throw new AppError(404, "Not Found", "Time entry not found");
+    }
+
+    return data as TimeEntryRow;
+  };
+
+  private assertClosed = (
+    entry: TimeEntryRow,
+    action: "approve" | "correct",
+  ): void => {
+    if (!entry.clock_out) {
+      throw new AppError(
+        400,
+        "Bad Request",
+        `Cannot ${action} an open time entry. The employee must clock out first.`,
+      );
+    }
   };
 
   private findRunningBreakForEntry = async (
