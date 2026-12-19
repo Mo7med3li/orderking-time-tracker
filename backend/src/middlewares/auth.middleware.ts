@@ -61,17 +61,21 @@ export async function authMiddleware(
 }
 
 /**
- * Requires authMiddleware first. Fail closed if role is not admin.
+ * Role allow-list. Run after authMiddleware.
+ * Fail closed: missing user → 401; role not allowed → 403.
  */
-export async function requireAdmin(
-  request: FastifyRequest,
-  _reply: FastifyReply,
-) {
-  if (!request.authUser) {
-    throw new AppError(401, "Unauthorized", "Authentication required");
-  }
-
-  if (request.authUser.role !== "admin") {
-    throw new AppError(403, "Forbidden", "Admin role required");
-  }
-}
+export const authorizationMiddleware = (allowedRoles: Role[]) => {
+  return async (request: FastifyRequest, _reply: FastifyReply) => {
+    const user = request.authUser;
+    if (!user) {
+      throw new AppError(401, "Unauthorized", "Authentication required");
+    }
+    if (!allowedRoles.includes(user.role)) {
+      throw new AppError(
+        403,
+        "Forbidden",
+        "You are not authorized for this action",
+      );
+    }
+  };
+};
