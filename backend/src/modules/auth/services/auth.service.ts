@@ -103,9 +103,42 @@ class AuthService {
     const anon = getSupabaseAnon();
     const redirectTo = process.env.PASSWORD_RESET_REDIRECT_URL;
 
-    await anon.auth.resetPasswordForEmail(body.email, {
+    const { error } = await anon.auth.resetPasswordForEmail(body.email, {
       redirectTo: redirectTo || undefined,
     });
+
+    if (error) {
+      const rateLimited =
+        error.status === 429 ||
+        error.code === "over_email_send_rate_limit" ||
+        error.message.toLowerCase().includes("rate limit");
+
+      const notAuthorized = error.message
+        .toLowerCase()
+        .includes("not authorized");
+
+      if (rateLimited) {
+        throw new AppError(
+          429,
+          "Too Many Requests",
+          "Too many reset emails. Wait a few minutes and try again.",
+        );
+      }
+
+      if (notAuthorized) {
+        throw new AppError(
+          502,
+          "Bad Gateway",
+          "Supabase will not send mail to this address until custom SMTP is configured.",
+        );
+      }
+
+      throw new AppError(
+        502,
+        "Bad Gateway",
+        "Could not send reset email. Try again later.",
+      );
+    }
 
     return {
       message:
