@@ -11,6 +11,9 @@ export type TimeEntry = {
   correction_note: string | null;
   created_at: string;
   updated_at: string;
+  /** Present on list endpoints after backend break summary. */
+  break_minutes?: number;
+  worked_minutes?: number | null;
 };
 
 export type BreakRow = {

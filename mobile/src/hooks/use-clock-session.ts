@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { getBreakRuleApi, type BreakRule } from "../api/break-rules.api";
 import { ApiError } from "../api/client";
+import { listMyShiftsApi, type Shift } from "../api/shifts.api";
 import {
   clockInApi,
   clockOutApi,
@@ -15,6 +17,7 @@ import {
   getActiveBreak,
   saveActiveBreak,
 } from "../lib/active-break-store";
+import { isSameUtcDay } from "../lib/utc-day";
 
 function formatElapsed(totalSeconds: number): string {
   const hours = Math.floor(totalSeconds / 3600);
@@ -25,10 +28,27 @@ function formatElapsed(totalSeconds: number): string {
     .join(":");
 }
 
+function pickTodaysPlannedShift(shifts: Shift[]): Shift | null {
+  const today = shifts.filter(
+    (shift) =>
+      shift.status === "planned" && isSameUtcDay(shift.planned_start),
+  );
+  if (today.length === 0) {
+    return null;
+  }
+  today.sort(
+    (a, b) =>
+      new Date(a.planned_start).getTime() - new Date(b.planned_start).getTime(),
+  );
+  return today[0] ?? null;
+}
+
 export function useClockSession() {
   const { token } = useAuth();
   const [entry, setEntry] = useState<TimeEntry | null>(null);
   const [activeBreak, setActiveBreak] = useState<BreakRow | null>(null);
+  const [plannedShift, setPlannedShift] = useState<Shift | null>(null);
+  const [breakRule, setBreakRule] = useState<BreakRule | null>(null);
   const [elapsedLabel, setElapsedLabel] = useState("00:00:00");
   const [timerCaption, setTimerCaption] = useState("Shift time");
   const [warning, setWarning] = useState<string | null>(null);
@@ -43,6 +63,8 @@ export function useClockSession() {
     if (!token) {
       setEntry(null);
       setActiveBreak(null);
+      setPlannedShift(null);
+      setBreakRule(null);
       setLoading(false);
       return;
     }
@@ -50,9 +72,17 @@ export function useClockSession() {
     setLoading(true);
     setError(null);
     try {
-      const { items } = await listMyEntriesApi(token, { limit: 30 });
-      const open = items.find((item) => item.clock_out === null) ?? null;
+      const [entriesResult, shiftsResult, rule] = await Promise.all([
+        listMyEntriesApi(token, { limit: 30 }),
+        listMyShiftsApi(token),
+        getBreakRuleApi(token),
+      ]);
+
+      const open =
+        entriesResult.items.find((item) => item.clock_out === null) ?? null;
       setEntry(open);
+      setPlannedShift(pickTodaysPlannedShift(shiftsResult.items));
+      setBreakRule(rule);
 
       if (!open) {
         await clearActiveBreak();
@@ -86,7 +116,6 @@ export function useClockSession() {
     void refresh();
   }, [refresh]);
 
-  // Tick: break elapsed while on break, otherwise shift elapsed.
   useEffect(() => {
     if (!entry?.clock_in || entry.clock_out) {
       setElapsedLabel("00:00:00");
@@ -179,7 +208,6 @@ export function useClockSession() {
         return;
       }
       const result = await clockOutApi(token);
-      // Clear open session so Clock shows idle (History refetches on tab focus).
       setEntry(null);
       setActiveBreak(null);
       setWarning(result.breakRuleWarning);
@@ -219,6 +247,8 @@ export function useClockSession() {
   return {
     entry,
     activeBreak,
+    plannedShift,
+    breakRule,
     elapsedLabel,
     timerCaption,
     warning,
