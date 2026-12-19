@@ -106,7 +106,7 @@ Expected login body shape:
 }
 ```
 
-`POST /auth/forgot-password` always returns a generic success message. Actual email delivery needs Supabase Auth email settings.
+`POST /auth/forgot-password` returns a generic success message when Supabase accepts the send (so unknown emails are not leaked). If Supabase rate-limits or cannot send, the API returns 429/502 instead of pretending the email went out. Actual delivery still needs Supabase Auth email settings and a real inbox.
 
 ## Time clock API (smoke test)
 

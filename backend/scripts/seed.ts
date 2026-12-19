@@ -1,5 +1,5 @@
 /**
- * Seed OrderKing demo users + 2 weeks of shifts/entries.
+ * Seed OrderKing demo users + 2 weeks of shifts/entries, plus next week’s planned shifts.
  *
  * Prerequisites:
  * 1. Apply backend/supabase/schema.sql in the Supabase SQL Editor
@@ -104,7 +104,7 @@ async function main(): Promise<void> {
       overtimeShiftCount: 4,
       correctedByAdminId: adminUserId,
     });
-    console.log(`  → ${shifts.length} shifts with time entries + breaks`);
+    console.log(`  → ${shifts.length} shifts (past entries + upcoming planned)`);
   }
 
   console.log("\nSeed complete.");
