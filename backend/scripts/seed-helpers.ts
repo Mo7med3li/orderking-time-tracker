@@ -136,8 +136,11 @@ export async function ensureDefaultBreakRule(supabase: SupabaseClient): Promise<
   }
 }
 
+const UPCOMING_DAYS = 7;
+
 /**
- * Builds weekday planned shifts for the last `dayCount` calendar days (inclusive of today).
+ * Builds weekday planned shifts for the last `dayCount` calendar days
+ * (inclusive of today) plus the next week of upcoming shifts (no entries).
  */
 export function buildPlannedShiftsForUser(
   userId: string,
@@ -147,27 +150,36 @@ export function buildPlannedShiftsForUser(
   const shifts: Omit<SeedShiftRow, "id">[] = [];
 
   for (let dayOffset = dayCount - 1; dayOffset >= 0; dayOffset -= 1) {
-    const day = startOfUtcDay(addDays(now, -dayOffset));
-    const weekday = day.getUTCDay();
-    // Skip Friday/Saturday for a MENA-friendly demo week (Sun–Thu work pattern optional);
-    // use Mon–Fri (UTC) so overtime/late demos stay dense.
-    if (weekday === 0 || weekday === 6) {
-      continue;
-    }
+    pushWeekdayShift(shifts, userId, startOfUtcDay(addDays(now, -dayOffset)));
+  }
 
-    const plannedStart = withUtcHours(day, 9, 0);
-    const plannedEnd = withUtcHours(day, 17, 0);
-
-    shifts.push({
-      user_id: userId,
-      planned_start: plannedStart.toISOString(),
-      planned_end: plannedEnd.toISOString(),
-      location: DEFAULT_LOCATION,
-      status: "planned",
-    });
+  // Future planned rows so the mobile Shifts tab can show upcoming date/start/end/location.
+  for (let dayOffset = 1; dayOffset <= UPCOMING_DAYS; dayOffset += 1) {
+    pushWeekdayShift(shifts, userId, startOfUtcDay(addDays(now, dayOffset)));
   }
 
   return shifts;
+}
+
+function pushWeekdayShift(
+  shifts: Omit<SeedShiftRow, "id">[],
+  userId: string,
+  day: Date,
+) {
+  const weekday = day.getUTCDay();
+  // Skip Friday/Saturday for a MENA-friendly demo week (Sun–Thu work pattern optional);
+  // use Mon–Fri (UTC) so overtime/late demos stay dense.
+  if (weekday === 0 || weekday === 6) {
+    return;
+  }
+
+  shifts.push({
+    user_id: userId,
+    planned_start: withUtcHours(day, 9, 0).toISOString(),
+    planned_end: withUtcHours(day, 17, 0).toISOString(),
+    location: DEFAULT_LOCATION,
+    status: "planned",
+  });
 }
 
 /**
@@ -218,6 +230,11 @@ export async function seedEntriesForUser(
 
     const plannedStart = new Date(shift.planned_start);
     const plannedEnd = new Date(shift.planned_end);
+
+    // Upcoming planned shifts stay empty so History/Clock stay about real punches.
+    if (plannedStart.getTime() > Date.now()) {
+      continue;
+    }
 
     const lateMinutes = index < options.lateShiftCount ? 15 + (index % 3) * 5 : 0;
     const overtimeMinutes =

@@ -36,7 +36,16 @@ export async function authRoutes(app: FastifyInstance) {
     "/forgot-password",
     { preHandler: [validationMiddleware(forgotPasswordSchema)] },
     async (request) => {
-      return authService.forgotPassword(request.body as ForgotPasswordBody);
+      try {
+        const result = await authService.forgotPassword(
+          request.body as ForgotPasswordBody,
+        );
+        request.log.info("forgot-password accepted by Supabase");
+        return result;
+      } catch (err) {
+        request.log.error({ err }, "forgot-password email send failed");
+        throw err;
+      }
     },
   );
 
