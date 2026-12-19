@@ -1,6 +1,5 @@
 import { useCallback, useLayoutEffect } from "react";
 import {
-  ActivityIndicator,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,6 +16,7 @@ import { formatMinutes } from "../lib/utc-day";
 import type { RootTabParamList } from "../navigation/root-tabs";
 import { colors, radius, space, type } from "../theme/tokens";
 import { AppButton } from "../ui/AppButton";
+import { ClockSkeleton } from "../ui/Skeleton";
 import { StatusChip } from "../ui/StatusChip";
 
 export function ClockScreen() {
@@ -48,12 +48,7 @@ export function ClockScreen() {
   }, [navigation, onRefresh, session.busy, session.loading]);
 
   if (session.loading && !session.entry) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.muted}>Loading your shift…</Text>
-      </View>
-    );
+    return <ClockSkeleton />;
   }
 
   return (

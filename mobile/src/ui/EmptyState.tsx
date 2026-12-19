@@ -1,15 +1,29 @@
 import { Ionicons } from "@expo/vector-icons";
-import { StyleSheet, Text, View } from "react-native";
+import {
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { colors, radius, space, type } from "../theme/tokens";
 
 type Props = {
   icon: keyof typeof Ionicons.glyphMap;
   title: string;
   subtitle: string;
+  refreshing?: boolean;
+  onRefresh?: () => void;
 };
 
-export function EmptyState({ icon, title, subtitle }: Props) {
-  return (
+export function EmptyState({
+  icon,
+  title,
+  subtitle,
+  refreshing,
+  onRefresh,
+}: Props) {
+  const body = (
     <View style={styles.container}>
       <View style={styles.iconWrap}>
         <Ionicons name={icon} size={36} color={colors.accent} />
@@ -18,9 +32,37 @@ export function EmptyState({ icon, title, subtitle }: Props) {
       <Text style={styles.subtitle}>{subtitle}</Text>
     </View>
   );
+
+  if (!onRefresh) {
+    return body;
+  }
+
+  return (
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.scrollContent}
+      refreshControl={
+        <RefreshControl
+          refreshing={Boolean(refreshing)}
+          onRefresh={onRefresh}
+          tintColor={colors.accent}
+          colors={[colors.accent]}
+        />
+      }
+    >
+      {body}
+    </ScrollView>
+  );
 }
 
 const styles = StyleSheet.create({
+  scroll: {
+    flex: 1,
+    backgroundColor: colors.surface,
+  },
+  scrollContent: {
+    flexGrow: 1,
+  },
   container: {
     flex: 1,
     alignItems: "center",

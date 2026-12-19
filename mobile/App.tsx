@@ -10,11 +10,14 @@ import {
 import { NavigationContainer, DefaultTheme } from "@react-navigation/native";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "./src/context/auth-context";
 import { RootTabs } from "./src/navigation/root-tabs";
+import { ForgotPasswordScreen } from "./src/screens/forgot-password-screen";
 import { LoginScreen } from "./src/screens/login-screen";
+import { RegisterScreen } from "./src/screens/register-screen";
 import { colors } from "./src/theme/tokens";
 
 const navTheme = {
@@ -29,8 +32,17 @@ const navTheme = {
   },
 };
 
+type AuthView = "login" | "register" | "forgot";
+
 function Root() {
   const { token, isBootstrapping } = useAuth();
+  const [authView, setAuthView] = useState<AuthView>("login");
+
+  useEffect(() => {
+    if (token) {
+      setAuthView("login");
+    }
+  }, [token]);
 
   if (isBootstrapping) {
     return (
@@ -41,7 +53,20 @@ function Root() {
   }
 
   if (!token) {
-    return <LoginScreen />;
+    if (authView === "register") {
+      return <RegisterScreen onBackToLogin={() => setAuthView("login")} />;
+    }
+    if (authView === "forgot") {
+      return (
+        <ForgotPasswordScreen onBackToLogin={() => setAuthView("login")} />
+      );
+    }
+    return (
+      <LoginScreen
+        onRegister={() => setAuthView("register")}
+        onForgotPassword={() => setAuthView("forgot")}
+      />
+    );
   }
 
   return (

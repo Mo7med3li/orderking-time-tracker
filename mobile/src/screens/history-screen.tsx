@@ -1,30 +1,44 @@
 import {
-  ActivityIndicator,
-  FlatList,
   RefreshControl,
+  SectionList,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import type { TimeEntry } from "../api/time-entries.api";
+import { useAuth } from "../context/auth-context";
 import { useMyHistory } from "../hooks/use-my-history";
 import { formatDateTime } from "../lib/format-time";
-import { formatMinutes } from "../lib/utc-day";
+import {
+  formatMinutes,
+  localDayKey,
+  startOfUtcWeekMonday,
+  utcWeekKey,
+} from "../lib/utc-day";
 import { colors, radius, space, type } from "../theme/tokens";
 import { EmptyState } from "../ui/EmptyState";
 import { ListErrorBanner } from "../ui/ListErrorBanner";
+import { ListSkeleton } from "../ui/Skeleton";
 import { StatusBadge } from "../ui/StatusBadge";
 
+type HistoryListItem =
+  | { kind: "day"; id: string; label: string }
+  | { kind: "entry"; id: string; entry: TimeEntry };
+
+type HistorySection = {
+  title: string;
+  weekKey: string;
+  hoursLabel: string;
+  overtimeLabel: string | null;
+  data: HistoryListItem[];
+};
+
 export function HistoryScreen() {
+  const { user } = useAuth();
   const { items, total, loading, refreshing, error, refresh } = useMyHistory();
 
   if (loading && items.length === 0 && !error) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.muted}>Loading history…</Text>
-      </View>
-    );
+    return <ListSkeleton />;
   }
 
   if (!loading && !error && items.length === 0) {
@@ -33,16 +47,24 @@ export function HistoryScreen() {
         icon="list-outline"
         title="No time entries"
         subtitle="Clock in on the Clock tab — your past shifts will land here."
+        refreshing={refreshing}
+        onRefresh={() => void refresh()}
       />
     );
   }
 
+  const sections = groupHistory(items, user?.weeklyTargetHours);
+  const weekSummary = error
+    ? null
+    : summarizeThisWeek(items, user?.weeklyTargetHours);
+
   return (
-    <FlatList
+    <SectionList
       style={styles.list}
       contentContainerStyle={styles.content}
-      data={items}
+      sections={sections}
       keyExtractor={(item) => item.id}
+      stickySectionHeadersEnabled={false}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -52,9 +74,28 @@ export function HistoryScreen() {
         />
       }
       ListHeaderComponent={
-        error ? (
-          <ListErrorBanner message={error} onRetry={() => void refresh()} />
-        ) : undefined
+        <>
+          {error ? (
+            <ListErrorBanner message={error} onRetry={() => void refresh()} />
+          ) : null}
+          {weekSummary ? <WeekSummaryCard summary={weekSummary} /> : null}
+        </>
+      }
+      renderSectionHeader={({ section }) => (
+        <View style={styles.weekHeaderBlock}>
+          <Text style={styles.weekHeader}>{section.title}</Text>
+          <Text style={styles.weekMeta}>{section.hoursLabel}</Text>
+          {section.overtimeLabel ? (
+            <Text style={styles.weekOt}>{section.overtimeLabel}</Text>
+          ) : null}
+        </View>
+      )}
+      renderItem={({ item }) =>
+        item.kind === "day" ? (
+          <Text style={styles.dayHeader}>{item.label}</Text>
+        ) : (
+          <HistoryRow entry={item.entry} />
+        )
       }
       ListFooterComponent={
         !error && total > 0 ? (
@@ -72,9 +113,148 @@ export function HistoryScreen() {
             )
           : undefined
       }
-      renderItem={({ item }) => <HistoryRow entry={item} />}
     />
   );
+}
+
+type WeekSummary = {
+  hoursLabel: string;
+  targetLabel: string | null;
+  overtimeLabel: string | null;
+};
+
+function WeekSummaryCard({ summary }: { summary: WeekSummary }) {
+  return (
+    <View style={styles.summary}>
+      <Text style={styles.summaryKicker}>This week</Text>
+      <Text style={styles.summaryHours}>{summary.hoursLabel}</Text>
+      {summary.targetLabel ? (
+        <Text style={styles.summaryMeta}>{summary.targetLabel}</Text>
+      ) : null}
+      {summary.overtimeLabel ? (
+        <Text style={styles.summaryOt}>{summary.overtimeLabel}</Text>
+      ) : null}
+    </View>
+  );
+}
+
+function groupHistory(
+  items: TimeEntry[],
+  weeklyTargetHours: number | undefined,
+): HistorySection[] {
+  const weeks = new Map<string, TimeEntry[]>();
+
+  for (const entry of items) {
+    const key = utcWeekKey(entry.clock_in);
+    const bucket = weeks.get(key);
+    if (bucket) {
+      bucket.push(entry);
+    } else {
+      weeks.set(key, [entry]);
+    }
+  }
+
+  return [...weeks.entries()].map(([weekKey, entries]) => {
+    const data: HistoryListItem[] = [];
+    let lastDay: string | null = null;
+
+    for (const entry of entries) {
+      const day = localDayKey(entry.clock_in);
+      if (day !== lastDay) {
+        data.push({
+          kind: "day",
+          id: `${weekKey}-${day}`,
+          label: new Date(entry.clock_in).toLocaleDateString(undefined, {
+            weekday: "long",
+            month: "short",
+            day: "numeric",
+          }),
+        });
+        lastDay = day;
+      }
+      data.push({ kind: "entry", id: entry.id, entry });
+    }
+
+    const monday = new Date(weekKey);
+    const summary = summarizeWeek(
+      entries,
+      monday.getTime(),
+      monday.getTime() + 7 * 24 * 60 * 60 * 1000,
+      weeklyTargetHours,
+    );
+    return {
+      weekKey,
+      title: `Week of ${monday.toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      })}`,
+      hoursLabel: summary.hoursLabel,
+      overtimeLabel: summary.overtimeLabel,
+      data,
+    };
+  });
+}
+
+function summarizeThisWeek(
+  items: TimeEntry[],
+  weeklyTargetHours: number | undefined,
+): WeekSummary {
+  const weekStart = startOfUtcWeekMonday(new Date()).getTime();
+  const weekEnd = weekStart + 7 * 24 * 60 * 60 * 1000;
+  return summarizeWeek(items, weekStart, weekEnd, weeklyTargetHours);
+}
+
+function summarizeWeek(
+  items: TimeEntry[],
+  weekStart: number,
+  weekEnd: number,
+  weeklyTargetHours: number | undefined,
+): WeekSummary {
+  const closedThisWeek = items.filter((entry) => {
+    if (!entry.clock_out) {
+      return false;
+    }
+    const clockIn = new Date(entry.clock_in).getTime();
+    return clockIn >= weekStart && clockIn < weekEnd;
+  });
+
+  const missingWorked = closedThisWeek.some(
+    (entry) => entry.worked_minutes == null,
+  );
+  if (missingWorked) {
+    return {
+      hoursLabel: "Worked —",
+      targetLabel:
+        weeklyTargetHours != null && Number.isFinite(weeklyTargetHours)
+          ? `Target ${weeklyTargetHours}h`
+          : null,
+      overtimeLabel: null,
+    };
+  }
+
+  const weekWorked = closedThisWeek.reduce(
+    (sum, entry) => sum + (entry.worked_minutes ?? 0),
+    0,
+  );
+  const hoursLabel = `Worked ${formatMinutes(weekWorked)}`;
+
+  if (weeklyTargetHours == null || !Number.isFinite(weeklyTargetHours)) {
+    return { hoursLabel, targetLabel: null, overtimeLabel: null };
+  }
+
+  const overtimeMinutes = Math.max(
+    0,
+    weekWorked - weeklyTargetHours * 60,
+  );
+  return {
+    hoursLabel,
+    targetLabel: `Target ${weeklyTargetHours}h`,
+    overtimeLabel:
+      overtimeMinutes > 0
+        ? `Overtime ${formatMinutes(overtimeMinutes)}`
+        : "No overtime",
+  };
 }
 
 function HistoryRow({ entry }: { entry: TimeEntry }) {
@@ -85,13 +265,6 @@ function HistoryRow({ entry }: { entry: TimeEntry }) {
   return (
     <View style={[styles.row, open ? styles.rowOpen : styles.rowClosed]}>
       <View style={styles.rowTop}>
-        <Text style={styles.dayLabel}>
-          {new Date(entry.clock_in).toLocaleDateString(undefined, {
-            weekday: "short",
-            month: "short",
-            day: "numeric",
-          })}
-        </Text>
         <StatusBadge
           label={open ? "open" : entry.status}
           tone={statusTone(entry, open)}
@@ -102,18 +275,20 @@ function HistoryRow({ entry }: { entry: TimeEntry }) {
         <PunchLine kind="in" time={formatDateTime(entry.clock_in)} />
         <PunchLine
           kind="out"
-          time={
-            open ? "Still clocked in" : formatDateTime(entry.clock_out!)
-          }
+          time={open ? "Still clocked in" : formatDateTime(entry.clock_out!)}
           open={open}
         />
       </View>
 
       <View style={styles.statsRow}>
-        {workedMinutes != null ? (
-          <Text style={styles.duration}>Worked {formatMinutes(workedMinutes)}</Text>
-        ) : (
+        {open ? (
           <Text style={styles.duration}>In progress</Text>
+        ) : workedMinutes != null ? (
+          <Text style={styles.duration}>
+            Worked {formatMinutes(workedMinutes)}
+          </Text>
+        ) : (
+          <Text style={styles.duration}>Worked —</Text>
         )}
         <Text style={styles.breakStat}>
           Break {formatMinutes(breakMinutes)}
@@ -160,10 +335,7 @@ function PunchLine({
         </Text>
       </View>
       <Text
-        style={[
-          styles.punchTime,
-          open && !isIn && styles.punchTimeOpen,
-        ]}
+        style={[styles.punchTime, open && !isIn && styles.punchTimeOpen]}
       >
         {time}
       </Text>
@@ -197,17 +369,6 @@ const styles = StyleSheet.create({
     paddingBottom: space.xxl,
     flexGrow: 1,
   },
-  centered: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.surface,
-    gap: space.md,
-  },
-  muted: {
-    fontFamily: type.body,
-    color: colors.inkMuted,
-  },
   emptyHint: {
     marginTop: space.xl,
     textAlign: "center",
@@ -221,6 +382,70 @@ const styles = StyleSheet.create({
     fontFamily: type.body,
     fontSize: 13,
     color: colors.inkFaint,
+  },
+  summary: {
+    marginHorizontal: space.lg,
+    marginBottom: space.md,
+    padding: space.md,
+    backgroundColor: colors.surfaceRaised,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  summaryKicker: {
+    fontFamily: type.bodyMedium,
+    fontSize: 12,
+    color: colors.inkMuted,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  summaryHours: {
+    marginTop: space.xs,
+    fontFamily: type.displayMedium,
+    fontSize: 22,
+    color: colors.ink,
+  },
+  summaryMeta: {
+    marginTop: 2,
+    fontFamily: type.body,
+    fontSize: 13,
+    color: colors.inkMuted,
+  },
+  summaryOt: {
+    marginTop: space.xs,
+    fontFamily: type.bodyMedium,
+    fontSize: 14,
+    color: colors.warning,
+  },
+  weekHeaderBlock: {
+    marginHorizontal: space.lg,
+    marginTop: space.sm,
+    marginBottom: space.sm,
+    gap: 2,
+  },
+  weekHeader: {
+    fontFamily: type.bodyBold,
+    fontSize: 13,
+    color: colors.inkMuted,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  weekMeta: {
+    fontFamily: type.bodyMedium,
+    fontSize: 13,
+    color: colors.ink,
+  },
+  weekOt: {
+    fontFamily: type.bodyMedium,
+    fontSize: 13,
+    color: colors.warning,
+  },
+  dayHeader: {
+    marginHorizontal: space.lg,
+    marginBottom: space.sm,
+    fontFamily: type.bodyBold,
+    fontSize: 15,
+    color: colors.ink,
   },
   row: {
     marginHorizontal: space.lg,
@@ -241,15 +466,8 @@ const styles = StyleSheet.create({
   rowTop: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    gap: space.sm,
+    justifyContent: "flex-end",
     marginBottom: space.md,
-  },
-  dayLabel: {
-    flex: 1,
-    fontFamily: type.bodyBold,
-    fontSize: 15,
-    color: colors.ink,
   },
   punchBlock: {
     gap: space.sm,

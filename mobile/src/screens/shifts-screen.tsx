@@ -1,5 +1,4 @@
 import {
-  ActivityIndicator,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -12,18 +11,14 @@ import { formatDateTime, formatDuration } from "../lib/format-time";
 import { colors, radius, space, type } from "../theme/tokens";
 import { EmptyState } from "../ui/EmptyState";
 import { ListErrorBanner } from "../ui/ListErrorBanner";
+import { ListSkeleton } from "../ui/Skeleton";
 import { StatusBadge } from "../ui/StatusBadge";
 
 export function ShiftsScreen() {
   const { items, loading, refreshing, error, refresh } = useMyShifts();
 
   if (loading && items.length === 0 && !error) {
-    return (
-      <View style={styles.centered}>
-        <ActivityIndicator size="large" color={colors.accent} />
-        <Text style={styles.muted}>Loading shifts…</Text>
-      </View>
-    );
+    return <ListSkeleton />;
   }
 
   if (!loading && !error && items.length === 0) {
@@ -32,6 +27,8 @@ export function ShiftsScreen() {
         icon="calendar-outline"
         title="No shifts yet"
         subtitle="When admin schedules you, planned shifts will show up here."
+        refreshing={refreshing}
+        onRefresh={() => void refresh()}
       />
     );
   }
@@ -40,7 +37,7 @@ export function ShiftsScreen() {
     <FlatList
       style={styles.list}
       contentContainerStyle={styles.content}
-      data={items}
+      data={sortShiftsForList(items)}
       keyExtractor={(item) => item.id}
       refreshControl={
         <RefreshControl
@@ -189,6 +186,21 @@ function shiftTiming(shift: Shift): "upcoming" | "now" | "past" {
     return "past";
   }
   return "now";
+}
+
+/** Upcoming and in-progress shifts first so the PDF “upcoming” list is visible. */
+function sortShiftsForList(items: Shift[]): Shift[] {
+  const rank = { now: 0, upcoming: 1, past: 2 };
+  return [...items].sort((left, right) => {
+    const rankDiff = rank[shiftTiming(left)] - rank[shiftTiming(right)];
+    if (rankDiff !== 0) {
+      return rankDiff;
+    }
+    return (
+      new Date(left.planned_start).getTime() -
+      new Date(right.planned_start).getTime()
+    );
+  });
 }
 
 const styles = StyleSheet.create({

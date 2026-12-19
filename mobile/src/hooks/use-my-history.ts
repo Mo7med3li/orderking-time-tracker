@@ -4,7 +4,8 @@ import { ApiError } from "../api/client";
 import { listMyEntriesApi, type TimeEntry } from "../api/time-entries.api";
 import { useAuth } from "../context/auth-context";
 
-const PAGE_LIMIT = 30;
+/** API max — enough for a week of seed entries plus grouping. */
+const PAGE_LIMIT = 100;
 
 export function useMyHistory() {
   const { token } = useAuth();
