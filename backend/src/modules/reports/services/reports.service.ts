@@ -1,0 +1,337 @@
+import { getSupabaseService } from "../../../lib/supabase";
+import { AppError } from "../../../utils/response/error.response";
+import type { ReportsQuery } from "../schema/reports.validation";
+
+type TimeEntryRow = {
+  id: string;
+  user_id: string;
+  shift_id: string | null;
+  clock_in: string;
+  clock_out: string | null;
+  status: string;
+};
+
+type BreakRow = {
+  time_entry_id: string;
+  start_at: string;
+  end_at: string | null;
+};
+
+type ShiftRow = {
+  id: string;
+  planned_start: string;
+  planned_end: string;
+};
+
+type ProfileRow = {
+  id: string;
+  name: string;
+};
+
+export type ReportsSummary = {
+  from: string;
+  to: string;
+  clockedInNow: number;
+  hoursThisWeek: number;
+  overtimeHours: number;
+  lateToday: number;
+};
+
+type ComputedRow = {
+  entry: TimeEntryRow;
+  employeeName: string;
+  workedMinutes: number;
+  late: boolean;
+  overtimeMinutes: number;
+};
+
+class ReportsService {
+  summary = async (query: ReportsQuery): Promise<ReportsSummary> => {
+    const window = resolveWindow(query);
+    const rows = await this.loadComputedRows(window.from, window.to);
+    const clockedInNow = await this.countOpenEntries();
+    const lateToday = await this.countLateToday();
+
+    let workedMinutes = 0;
+    let overtimeMinutes = 0;
+    for (const row of rows) {
+      workedMinutes += row.workedMinutes;
+      overtimeMinutes += row.overtimeMinutes;
+    }
+
+    return {
+      from: window.from,
+      to: window.to,
+      clockedInNow,
+      hoursThisWeek: roundHours(workedMinutes),
+      overtimeHours: roundHours(overtimeMinutes),
+      lateToday,
+    };
+  };
+
+  exportCsv = async (query: ReportsQuery): Promise<string> => {
+    const window = resolveWindow(query);
+    const rows = await this.loadComputedRows(window.from, window.to);
+    const header =
+      "entryId,userId,employeeName,clockIn,clockOut,status,workedMinutes,late,overtimeMinutes";
+
+    const lines = rows.map((row) =>
+      [
+        row.entry.id,
+        row.entry.user_id,
+        csvEscape(row.employeeName),
+        row.entry.clock_in,
+        row.entry.clock_out ?? "",
+        row.entry.status,
+        String(row.workedMinutes),
+        row.late ? "true" : "false",
+        String(row.overtimeMinutes),
+      ].join(","),
+    );
+
+    return [header, ...lines].join("\n");
+  };
+
+  private loadComputedRows = async (
+    from: string,
+    to: string,
+  ): Promise<ComputedRow[]> => {
+    const supabase = getSupabaseService();
+    const { data: entries, error } = await supabase
+      .from("time_entries")
+      .select("id, user_id, shift_id, clock_in, clock_out, status")
+      .not("clock_out", "is", null)
+      .gte("clock_in", from)
+      .lte("clock_in", to)
+      .order("clock_in", { ascending: true });
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    const closed = (entries ?? []) as TimeEntryRow[];
+    if (closed.length === 0) {
+      return [];
+    }
+
+    const entryIds = closed.map((entry) => entry.id);
+    const shiftIds = [
+      ...new Set(
+        closed
+          .map((entry) => entry.shift_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const userIds = [...new Set(closed.map((entry) => entry.user_id))];
+
+    const [breaks, shifts, profiles] = await Promise.all([
+      this.loadBreaks(entryIds),
+      this.loadShifts(shiftIds),
+      this.loadProfiles(userIds),
+    ]);
+
+    const breaksByEntry = groupBreaks(breaks);
+    const shiftById = new Map(shifts.map((shift) => [shift.id, shift]));
+    const nameByUser = new Map(profiles.map((profile) => [profile.id, profile.name]));
+
+    return closed.map((entry) => {
+      const workedMinutes = computeWorkedMinutes(
+        entry,
+        breaksByEntry.get(entry.id) ?? [],
+      );
+      const shift = entry.shift_id ? shiftById.get(entry.shift_id) : undefined;
+      return {
+        entry,
+        employeeName: nameByUser.get(entry.user_id) ?? "",
+        workedMinutes,
+        late: isLate(entry, shift),
+        overtimeMinutes: computeOvertimeMinutes(entry, shift),
+      };
+    });
+  };
+
+  private countOpenEntries = async (): Promise<number> => {
+    const supabase = getSupabaseService();
+    const { count, error } = await supabase
+      .from("time_entries")
+      .select("id", { count: "exact", head: true })
+      .is("clock_out", null);
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return count ?? 0;
+  };
+
+  private countLateToday = async (): Promise<number> => {
+    const start = startOfUtcDay(new Date());
+    const end = addUtcDays(start, 1);
+    const supabase = getSupabaseService();
+
+    const { data: entries, error } = await supabase
+      .from("time_entries")
+      .select("id, user_id, shift_id, clock_in, clock_out, status")
+      .gte("clock_in", start.toISOString())
+      .lt("clock_in", end.toISOString());
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    const today = (entries ?? []) as TimeEntryRow[];
+    const shiftIds = [
+      ...new Set(
+        today
+          .map((entry) => entry.shift_id)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+    const shifts = await this.loadShifts(shiftIds);
+    const shiftById = new Map(shifts.map((shift) => [shift.id, shift]));
+
+    return today.filter((entry) => {
+      const shift = entry.shift_id ? shiftById.get(entry.shift_id) : undefined;
+      return isLate(entry, shift);
+    }).length;
+  };
+
+  private loadBreaks = async (entryIds: string[]): Promise<BreakRow[]> => {
+    if (entryIds.length === 0) {
+      return [];
+    }
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("breaks")
+      .select("time_entry_id, start_at, end_at")
+      .in("time_entry_id", entryIds);
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return (data ?? []) as BreakRow[];
+  };
+
+  private loadShifts = async (shiftIds: string[]): Promise<ShiftRow[]> => {
+    if (shiftIds.length === 0) {
+      return [];
+    }
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("shifts")
+      .select("id, planned_start, planned_end")
+      .in("id", shiftIds);
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return (data ?? []) as ShiftRow[];
+  };
+
+  private loadProfiles = async (userIds: string[]): Promise<ProfileRow[]> => {
+    if (userIds.length === 0) {
+      return [];
+    }
+    const supabase = getSupabaseService();
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("id, name")
+      .in("id", userIds);
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return (data ?? []) as ProfileRow[];
+  };
+}
+
+function resolveWindow(query: ReportsQuery): { from: string; to: string } {
+  const now = new Date();
+  return {
+    from: query.from ?? startOfUtcWeekMonday(now).toISOString(),
+    to: query.to ?? now.toISOString(),
+  };
+}
+
+function startOfUtcDay(date: Date): Date {
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+  );
+}
+
+function startOfUtcWeekMonday(date: Date): Date {
+  const start = startOfUtcDay(date);
+  const weekday = start.getUTCDay();
+  const daysFromMonday = weekday === 0 ? 6 : weekday - 1;
+  start.setUTCDate(start.getUTCDate() - daysFromMonday);
+  return start;
+}
+
+function addUtcDays(date: Date, days: number): Date {
+  const next = new Date(date);
+  next.setUTCDate(next.getUTCDate() + days);
+  return next;
+}
+
+function groupBreaks(breaks: BreakRow[]): Map<string, BreakRow[]> {
+  const grouped = new Map<string, BreakRow[]>();
+  for (const row of breaks) {
+    const list = grouped.get(row.time_entry_id) ?? [];
+    list.push(row);
+    grouped.set(row.time_entry_id, list);
+  }
+  return grouped;
+}
+
+function computeWorkedMinutes(entry: TimeEntryRow, breaks: BreakRow[]): number {
+  if (!entry.clock_out) {
+    return 0;
+  }
+
+  const spanMs =
+    new Date(entry.clock_out).getTime() - new Date(entry.clock_in).getTime();
+  let breakMs = 0;
+  for (const row of breaks) {
+    if (!row.end_at) {
+      continue;
+    }
+    breakMs += new Date(row.end_at).getTime() - new Date(row.start_at).getTime();
+  }
+
+  return Math.max(0, Math.round((spanMs - breakMs) / 60_000));
+}
+
+function isLate(entry: TimeEntryRow, shift: ShiftRow | undefined): boolean {
+  if (!shift) {
+    return false;
+  }
+  return new Date(entry.clock_in).getTime() > new Date(shift.planned_start).getTime();
+}
+
+function computeOvertimeMinutes(
+  entry: TimeEntryRow,
+  shift: ShiftRow | undefined,
+): number {
+  if (!shift || !entry.clock_out) {
+    return 0;
+  }
+  const extraMs =
+    new Date(entry.clock_out).getTime() - new Date(shift.planned_end).getTime();
+  return extraMs > 0 ? Math.round(extraMs / 60_000) : 0;
+}
+
+function roundHours(minutes: number): number {
+  return Math.round((minutes / 60) * 100) / 100;
+}
+
+function csvEscape(value: string): string {
+  if (/[",\n]/.test(value)) {
+    return `"${value.replaceAll('"', '""')}"`;
+  }
+  return value;
+}
+
+export default new ReportsService();
