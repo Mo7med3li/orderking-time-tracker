@@ -1,6 +1,7 @@
 import { getSupabaseService } from "../../../lib/supabase";
 import { AppError } from "../../../utils/response/error.response";
 import type { AuthUser } from "../../../middlewares/auth.middleware";
+import { addUtcDays, startOfUtcDay } from "../../../utils/date/utc";
 import type {
   AdminEntriesQuery,
   CorrectTimeEntryBody,
@@ -267,26 +268,10 @@ class TimeEntriesService {
     entryId: string,
     userId: string,
   ): Promise<TimeEntryRow> => {
-    const supabase = getSupabaseService();
-    const { data, error } = await supabase
-      .from("time_entries")
-      .select("*")
-      .eq("id", entryId)
-      .maybeSingle();
-
-    if (error) {
-      throw new AppError(500, "Internal Server Error", error.message);
-    }
-
-    if (!data) {
-      throw new AppError(404, "Not Found", "Time entry not found");
-    }
-
-    const entry = data as TimeEntryRow;
+    const entry = await this.getByIdOrThrow(entryId);
     if (entry.user_id !== userId) {
       throw new AppError(403, "Forbidden", "You do not own this time entry");
     }
-
     return entry;
   };
 
@@ -425,18 +410,6 @@ class TimeEntriesService {
 
     return null;
   };
-}
-
-function startOfUtcDay(date: Date): Date {
-  return new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
-  );
-}
-
-function addUtcDays(date: Date, days: number): Date {
-  const next = new Date(date);
-  next.setUTCDate(next.getUTCDate() + days);
-  return next;
 }
 
 export default new TimeEntriesService();
