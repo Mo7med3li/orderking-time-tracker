@@ -108,6 +108,31 @@ Expected login body shape:
 
 `POST /auth/forgot-password` always returns a generic success message. Actual email delivery needs Supabase Auth email settings.
 
+## Shifts API (smoke test)
+
+```powershell
+# Employee — own shifts (default: last 7 UTC days → future)
+$emp = Invoke-RestMethod -Uri http://localhost:3000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"employee1@orderking.local","password":"Password123!"}'
+$empToken = $emp.accessToken
+Invoke-RestMethod -Uri http://localhost:3000/shifts/my -Headers @{ Authorization = "Bearer $empToken" }
+
+# Admin — create, list, patch
+$admin = Invoke-RestMethod -Uri http://localhost:3000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"admin@orderking.local","password":"Password123!"}'
+$adminToken = $admin.accessToken
+$empId = $emp.user.id
+$start = (Get-Date).ToUniversalTime().AddDays(1).Date.AddHours(9).ToString("yyyy-MM-ddTHH:mm:ss.000Z")
+$end = (Get-Date).ToUniversalTime().AddDays(1).Date.AddHours(17).ToString("yyyy-MM-ddTHH:mm:ss.000Z")
+$created = Invoke-RestMethod -Uri http://localhost:3000/shifts -Method POST -ContentType "application/json" -Headers @{ Authorization = "Bearer $adminToken" } -Body (@{ userId = $empId; plannedStart = $start; plannedEnd = $end; location = "Main branch" } | ConvertTo-Json)
+Invoke-RestMethod -Uri "http://localhost:3000/shifts?userId=$empId&limit=5" -Headers @{ Authorization = "Bearer $adminToken" }
+Invoke-RestMethod -Uri "http://localhost:3000/shifts/$($created.id)" -Method PATCH -ContentType "application/json" -Headers @{ Authorization = "Bearer $adminToken" } -Body '{"status":"cancelled"}'
+
+# Fail closed: employee calling admin list → 403
+try { Invoke-RestMethod -Uri http://localhost:3000/shifts -Headers @{ Authorization = "Bearer $empToken" } } catch { $_.ErrorDetails.Message }
+
+# Fail closed: no token → 401
+try { Invoke-RestMethod -Uri http://localhost:3000/shifts/my } catch { $_.ErrorDetails.Message }
+```
+
 ## Failure notes
 
 - Missing `.env` keys → seed exits with code 1 (fail closed).
@@ -115,3 +140,5 @@ Expected login body shape:
 - RLS is enabled; the API/seed use the **service role**, which bypasses RLS. Clients must not use the service role key.
 - Invalid/missing JWT on protected routes → `{ statusCode: 401, error, message }`.
 - Duplicate register email → `{ statusCode: 409, error: "Conflict", message }`.
+- Employee hitting admin shift routes → `403`.
+- Unknown shift id on PATCH → `404`.
