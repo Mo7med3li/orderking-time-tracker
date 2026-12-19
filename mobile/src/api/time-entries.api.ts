@@ -33,10 +33,16 @@ export type ClockOutResponse = {
   breakRuleWarning: string | null;
 };
 
-export function listMyEntriesApi(token: string, limit = 20) {
-  return apiRequest<MyEntriesResponse>(`/time-entries/my?page=1&limit=${limit}`, {
-    token,
-  });
+export function listMyEntriesApi(
+  token: string,
+  options: { page?: number; limit?: number } = {},
+) {
+  const page = options.page ?? 1;
+  const limit = options.limit ?? 20;
+  return apiRequest<MyEntriesResponse>(
+    `/time-entries/my?page=${page}&limit=${limit}`,
+    { token },
+  );
 }
 
 export function clockInApi(token: string) {

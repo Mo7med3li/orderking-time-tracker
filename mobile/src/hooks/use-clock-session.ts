@@ -50,7 +50,7 @@ export function useClockSession() {
     setLoading(true);
     setError(null);
     try {
-      const { items } = await listMyEntriesApi(token, 30);
+      const { items } = await listMyEntriesApi(token, { limit: 30 });
       const open = items.find((item) => item.clock_out === null) ?? null;
       setEntry(open);
 
