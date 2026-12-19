@@ -12,7 +12,12 @@ export async function bootstrap() {
   const app = Fastify({ logger: true });
   const port = Number(process.env.PORT) || 3000;
 
-  await app.register(cors, { origin: true });
+  // Default @fastify/cors methods are only GET,HEAD,POST — PATCH (end-break)
+  // would pass OPTIONS then get blocked in the browser as a "network" failure.
+  await app.register(cors, {
+    origin: true,
+    methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+  });
   app.setErrorHandler(errorHandler);
 
   // Body-less POST/PATCH (clock-in/out) should not 415 when clients omit Content-Type
