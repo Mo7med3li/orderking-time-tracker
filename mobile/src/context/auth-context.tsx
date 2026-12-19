@@ -7,8 +7,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { loginApi, meApi, type PublicUser } from "../api/auth.api";
+import { AppState } from "react-native";
+import {
+  forgotPasswordApi,
+  loginApi,
+  meApi,
+  registerApi,
+  type PublicUser,
+} from "../api/auth.api";
 import { setUnauthorizedHandler } from "../api/client";
+import { getJwtExpiryMs, isJwtExpired } from "../lib/jwt";
 import { clearToken, getToken, saveToken } from "../lib/secure-store";
 
 type AuthContextValue = {
@@ -16,6 +24,8 @@ type AuthContextValue = {
   user: PublicUser | null;
   isBootstrapping: boolean;
   login: (email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<void>;
+  forgotPassword: (email: string) => Promise<string>;
   logout: () => Promise<void>;
 };
 
@@ -32,6 +42,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const applySession = useCallback(
+    async (accessToken: string, profile: PublicUser) => {
+      if (isJwtExpired(accessToken)) {
+        throw new Error("Session expired. Sign in again.");
+      }
+      await saveToken(accessToken);
+      setToken(accessToken);
+      setUser(profile);
+    },
+    [],
+  );
+
   useEffect(() => {
     setUnauthorizedHandler(() => {
       void logout();
@@ -46,6 +68,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const stored = await getToken();
         if (!stored) {
+          return;
+        }
+        if (isJwtExpired(stored)) {
+          await clearToken();
           return;
         }
         const profile = await meApi(stored);
@@ -73,11 +99,54 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const result = await loginApi(email.trim(), password);
-    await saveToken(result.accessToken);
-    setToken(result.accessToken);
-    setUser(result.user);
+  useEffect(() => {
+    if (!token) {
+      return;
+    }
+
+    const expMs = getJwtExpiryMs(token);
+    if (expMs === null) {
+      void logout();
+      return;
+    }
+
+    const delay = Math.max(0, expMs - Date.now());
+    // Hosts cap setTimeout near 24.8 days; clamp so a far `exp` still fires.
+    const timeoutId = setTimeout(() => {
+      void logout();
+    }, Math.min(delay, 2_147_483_647));
+
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active" && isJwtExpired(token)) {
+        void logout();
+      }
+    });
+
+    return () => {
+      clearTimeout(timeoutId);
+      sub.remove();
+    };
+  }, [token, logout]);
+
+  const login = useCallback(
+    async (email: string, password: string) => {
+      const result = await loginApi(email.trim(), password);
+      await applySession(result.accessToken, result.user);
+    },
+    [applySession],
+  );
+
+  const register = useCallback(
+    async (name: string, email: string, password: string) => {
+      const result = await registerApi(name.trim(), email.trim(), password);
+      await applySession(result.accessToken, result.user);
+    },
+    [applySession],
+  );
+
+  const forgotPassword = useCallback(async (email: string) => {
+    const result = await forgotPasswordApi(email.trim());
+    return result.message;
   }, []);
 
   const value = useMemo(
@@ -86,9 +155,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       isBootstrapping,
       login,
+      register,
+      forgotPassword,
       logout,
     }),
-    [token, user, isBootstrapping, login, logout],
+    [token, user, isBootstrapping, login, register, forgotPassword, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
