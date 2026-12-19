@@ -1,6 +1,7 @@
 import { getSupabaseService } from "../../../lib/supabase";
 import { AppError } from "../../../utils/response/error.response";
 import type { AuthUser } from "../../../middlewares/auth.middleware";
+import { addUtcDays, startOfUtcDay } from "../../../utils/date/utc";
 import { loadProfileOrThrow } from "../../auth/services/profile.helper";
 import type {
   AdminShiftsQuery,
@@ -194,18 +195,6 @@ function resolveMineWindow(query: MyShiftsQuery): {
 
   const from = startOfUtcDay(addUtcDays(new Date(), -7));
   return { from: from.toISOString(), to: null };
-}
-
-function startOfUtcDay(date: Date): Date {
-  return new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
-  );
-}
-
-function addUtcDays(date: Date, days: number): Date {
-  const next = new Date(date);
-  next.setUTCDate(next.getUTCDate() + days);
-  return next;
 }
 
 export default new ShiftsService();

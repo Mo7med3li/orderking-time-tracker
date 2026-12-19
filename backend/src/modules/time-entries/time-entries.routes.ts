@@ -61,6 +61,21 @@ export async function timeEntriesRoutes(app: FastifyInstance) {
     },
   );
 
+  // Static paths before `/:id/...` so Fastify never treats "my" as an id.
+  app.get(
+    "/",
+    {
+      preHandler: [
+        authMiddleware,
+        authorizationMiddleware([ROLES.ADMIN]),
+        validationMiddleware(adminEntriesQuerySchema),
+      ],
+    },
+    async (request) => {
+      return timeEntriesService.listAll(request.query as AdminEntriesQuery);
+    },
+  );
+
   app.post(
     "/:id/breaks",
     {
@@ -75,20 +90,6 @@ export async function timeEntriesRoutes(app: FastifyInstance) {
       }
       const { id } = request.params as TimeEntryIdParams;
       return breaksService.startBreak(request.authUser, id);
-    },
-  );
-
-  app.get(
-    "/",
-    {
-      preHandler: [
-        authMiddleware,
-        authorizationMiddleware([ROLES.ADMIN]),
-        validationMiddleware(adminEntriesQuerySchema),
-      ],
-    },
-    async (request) => {
-      return timeEntriesService.listAll(request.query as AdminEntriesQuery);
     },
   );
 

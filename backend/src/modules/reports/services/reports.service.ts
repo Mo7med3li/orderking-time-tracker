@@ -1,6 +1,14 @@
 import { getSupabaseService } from "../../../lib/supabase";
 import { AppError } from "../../../utils/response/error.response";
+import {
+  addUtcDays,
+  startOfUtcDay,
+  startOfUtcWeekMonday,
+} from "../../../utils/date/utc";
 import type { ReportsQuery } from "../schema/reports.validation";
+
+/** PostgREST default page size; page until exhausted so large weeks are not truncated. */
+const REPORT_PAGE_SIZE = 1000;
 
 type TimeEntryRow = {
   id: string;
@@ -48,9 +56,11 @@ type ComputedRow = {
 class ReportsService {
   summary = async (query: ReportsQuery): Promise<ReportsSummary> => {
     const window = resolveWindow(query);
-    const rows = await this.loadComputedRows(window.from, window.to);
-    const clockedInNow = await this.countOpenEntries();
-    const lateToday = await this.countLateToday();
+    const [rows, clockedInNow, lateToday] = await Promise.all([
+      this.loadComputedRows(window.from, window.to),
+      this.countOpenEntries(),
+      this.countLateToday(),
+    ]);
 
     let workedMinutes = 0;
     let overtimeMinutes = 0;
@@ -96,20 +106,7 @@ class ReportsService {
     from: string,
     to: string,
   ): Promise<ComputedRow[]> => {
-    const supabase = getSupabaseService();
-    const { data: entries, error } = await supabase
-      .from("time_entries")
-      .select("id, user_id, shift_id, clock_in, clock_out, status")
-      .not("clock_out", "is", null)
-      .gte("clock_in", from)
-      .lte("clock_in", to)
-      .order("clock_in", { ascending: true });
-
-    if (error) {
-      throw new AppError(500, "Internal Server Error", error.message);
-    }
-
-    const closed = (entries ?? []) as TimeEntryRow[];
+    const closed = await this.loadClosedEntriesInWindow(from, to);
     if (closed.length === 0) {
       return [];
     }
@@ -148,6 +145,39 @@ class ReportsService {
         overtimeMinutes: computeOvertimeMinutes(entry, shift),
       };
     });
+  };
+
+  private loadClosedEntriesInWindow = async (
+    from: string,
+    to: string,
+  ): Promise<TimeEntryRow[]> => {
+    const supabase = getSupabaseService();
+    const rows: TimeEntryRow[] = [];
+    let offset = 0;
+
+    for (;;) {
+      const { data, error } = await supabase
+        .from("time_entries")
+        .select("id, user_id, shift_id, clock_in, clock_out, status")
+        .not("clock_out", "is", null)
+        .gte("clock_in", from)
+        .lte("clock_in", to)
+        .order("clock_in", { ascending: true })
+        .range(offset, offset + REPORT_PAGE_SIZE - 1);
+
+      if (error) {
+        throw new AppError(500, "Internal Server Error", error.message);
+      }
+
+      const page = (data ?? []) as TimeEntryRow[];
+      rows.push(...page);
+      if (page.length < REPORT_PAGE_SIZE) {
+        break;
+      }
+      offset += REPORT_PAGE_SIZE;
+    }
+
+    return rows;
   };
 
   private countOpenEntries = async (): Promise<number> => {
@@ -254,26 +284,6 @@ function resolveWindow(query: ReportsQuery): { from: string; to: string } {
     from: query.from ?? startOfUtcWeekMonday(now).toISOString(),
     to: query.to ?? now.toISOString(),
   };
-}
-
-function startOfUtcDay(date: Date): Date {
-  return new Date(
-    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
-  );
-}
-
-function startOfUtcWeekMonday(date: Date): Date {
-  const start = startOfUtcDay(date);
-  const weekday = start.getUTCDay();
-  const daysFromMonday = weekday === 0 ? 6 : weekday - 1;
-  start.setUTCDate(start.getUTCDate() - daysFromMonday);
-  return start;
-}
-
-function addUtcDays(date: Date, days: number): Date {
-  const next = new Date(date);
-  next.setUTCDate(next.getUTCDate() + days);
-  return next;
 }
 
 function groupBreaks(breaks: BreakRow[]): Map<string, BreakRow[]> {
