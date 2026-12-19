@@ -6,7 +6,7 @@ import { QueryProvider } from "@/providers/query-provider";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { routeTree } from "./routeTree.gen";
 import "./index.css";
-import { Toaster } from "sonner";
+import { Toaster } from "@/components/toast";
 
 const router = createRouter({ routeTree });
 
