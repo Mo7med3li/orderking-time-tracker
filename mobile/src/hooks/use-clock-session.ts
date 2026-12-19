@@ -179,7 +179,8 @@ export function useClockSession() {
         return;
       }
       const result = await clockOutApi(token);
-      setEntry(result.entry);
+      // Clear open session so Clock shows idle (History refetches on tab focus).
+      setEntry(null);
       setActiveBreak(null);
       setWarning(result.breakRuleWarning);
       await clearActiveBreak();

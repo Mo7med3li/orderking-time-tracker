@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import { useCallback, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { listMyShiftsApi, type Shift } from "../api/shifts.api";
 import { useAuth } from "../context/auth-context";
@@ -9,6 +10,7 @@ export function useMyShifts() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isFirstFocus = useRef(true);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -39,9 +41,13 @@ export function useMyShifts() {
     [token],
   );
 
-  useEffect(() => {
-    void load("initial");
-  }, [load]);
+  useFocusEffect(
+    useCallback(() => {
+      const mode = isFirstFocus.current ? "initial" : "refresh";
+      isFirstFocus.current = false;
+      void load(mode);
+    }, [load]),
+  );
 
   const refresh = useCallback(() => load("refresh"), [load]);
 

@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect } from "@react-navigation/native";
+import { useCallback, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { listMyEntriesApi, type TimeEntry } from "../api/time-entries.api";
 import { useAuth } from "../context/auth-context";
@@ -12,6 +13,7 @@ export function useMyHistory() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const isFirstFocus = useRef(true);
 
   const load = useCallback(
     async (mode: "initial" | "refresh" = "initial") => {
@@ -47,9 +49,14 @@ export function useMyHistory() {
     [token],
   );
 
-  useEffect(() => {
-    void load("initial");
-  }, [load]);
+  // Reload whenever History tab is opened (e.g. after clock-out on Clock).
+  useFocusEffect(
+    useCallback(() => {
+      const mode = isFirstFocus.current ? "initial" : "refresh";
+      isFirstFocus.current = false;
+      void load(mode);
+    }, [load]),
+  );
 
   const refresh = useCallback(() => load("refresh"), [load]);
 
