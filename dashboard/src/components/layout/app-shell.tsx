@@ -12,7 +12,7 @@ type AppShellProps = {
   children: ReactNode;
 };
 
-/** Simplified sidebar shell — same idea as br-clubs app-shell, smaller. */
+/** Admin layout with sidebar navigation. */
 export function AppShell({ children }: AppShellProps) {
   return (
     <div className="flex min-h-screen bg-slate-50">

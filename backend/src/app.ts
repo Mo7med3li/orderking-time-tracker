@@ -15,6 +15,33 @@ export async function bootstrap() {
   await app.register(cors, { origin: true });
   app.setErrorHandler(errorHandler);
 
+  // Body-less POST/PATCH (clock-in/out) should not 415 when clients omit Content-Type
+  app.addHook("onRequest", async (request) => {
+    const method = request.method;
+    if (
+      (method === "POST" || method === "PATCH") &&
+      !request.headers["content-type"]
+    ) {
+      request.headers["content-type"] = "application/json";
+    }
+  });
+
+  app.addContentTypeParser(
+    "application/json",
+    { parseAs: "string" },
+    (_request, body, done) => {
+      if (!body || body.length === 0) {
+        done(null, {});
+        return;
+      }
+      try {
+        done(null, JSON.parse(body.toString()));
+      } catch (error) {
+        done(error as Error, undefined);
+      }
+    },
+  );
+
   app.get("/", async () => ({
     message: `Welcome to ${process.env.APPLICATION_NAME ?? "OrderKing Time Tracker API"}`,
   }));

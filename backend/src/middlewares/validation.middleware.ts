@@ -3,8 +3,8 @@ import type { ZodType } from "zod";
 import { AppError } from "../utils/response/error.response";
 
 /**
- * Same idea as social-backend validation.middleware:
- * pass `{ body?, params?, query? }` Zod schemas; fail closed with 400.
+ * Validates selected request parts with Zod (`body` / `params` / `query`).
+ * Fail closed: invalid input → 400.
  */
 export type RequestValidationSchema = {
   body?: ZodType;

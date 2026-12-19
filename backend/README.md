@@ -108,6 +108,27 @@ Expected login body shape:
 
 `POST /auth/forgot-password` always returns a generic success message. Actual email delivery needs Supabase Auth email settings.
 
+## Time clock API (smoke test)
+
+With a valid employee token (`$token` from login above):
+
+```powershell
+# Clock in (empty JSON body is fine)
+$entry = Invoke-RestMethod -Uri http://localhost:3000/time-entries/clock-in -Method POST -ContentType "application/json" -Body "{}" -Headers @{ Authorization = "Bearer $token" }
+
+# Start break on that entry
+$break = Invoke-RestMethod -Uri "http://localhost:3000/time-entries/$($entry.id)/breaks" -Method POST -ContentType "application/json" -Body "{}" -Headers @{ Authorization = "Bearer $token" }
+
+# End break
+Invoke-RestMethod -Uri "http://localhost:3000/breaks/$($break.id)/end" -Method PATCH -ContentType "application/json" -Body "{}" -Headers @{ Authorization = "Bearer $token" }
+
+# Clock out (may include breakRuleWarning)
+Invoke-RestMethod -Uri http://localhost:3000/time-entries/clock-out -Method POST -ContentType "application/json" -Body "{}" -Headers @{ Authorization = "Bearer $token" }
+
+# My entries
+Invoke-RestMethod -Uri "http://localhost:3000/time-entries/my?page=1&limit=10" -Headers @{ Authorization = "Bearer $token" }
+```
+
 ## Shifts API (smoke test)
 
 ```powershell
@@ -140,5 +161,7 @@ try { Invoke-RestMethod -Uri http://localhost:3000/shifts/my } catch { $_.ErrorD
 - RLS is enabled; the API/seed use the **service role**, which bypasses RLS. Clients must not use the service role key.
 - Invalid/missing JWT on protected routes → `{ statusCode: 401, error, message }`.
 - Duplicate register email → `{ statusCode: 409, error: "Conflict", message }`.
+- Double clock-in / running break conflicts → `409`.
+- Clock-out with no open entry → `400`.
 - Employee hitting admin shift routes → `403`.
 - Unknown shift id on PATCH → `404`.

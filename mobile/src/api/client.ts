@@ -8,7 +8,6 @@ type RequestOptions = {
 
 /**
  * Thin fetch wrapper — screens/hooks call domain api files, not raw fetch.
- * Same idea as dashboard axios/api-client.
  */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = {

@@ -18,8 +18,7 @@ export type AuthLoginResult = {
 };
 
 /**
- * Auth business rules — same role as social-backend AuthenticationService.
- * HTTP stays in auth.routes.ts; Supabase calls live here.
+ * Auth business rules. HTTP stays in auth.routes.ts; Supabase calls live here.
  */
 class AuthService {
   /**

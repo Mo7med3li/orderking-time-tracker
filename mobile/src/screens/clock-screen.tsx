@@ -4,7 +4,7 @@ export function ClockScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>Clock</Text>
-      <Text style={styles.subtitle}>Clock-in UI lands in the mobile MVP step.</Text>
+      <Text style={styles.subtitle}>Clock in and out from this tab.</Text>
     </View>
   );
 }

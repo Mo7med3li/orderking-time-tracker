@@ -4,7 +4,7 @@ export function HistoryScreen() {
   return (
     <View style={styles.container}>
       <Text style={styles.title}>History</Text>
-      <Text style={styles.subtitle}>Past entries with status badges placeholder.</Text>
+      <Text style={styles.subtitle}>Past time entries and statuses.</Text>
     </View>
   );
 }
