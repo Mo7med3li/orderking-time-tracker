@@ -31,10 +31,12 @@ Restart Expo after changing `.env`.
 
 ## What works in this step
 
-- Login → JWT in SecureStore
+- Login → JWT in SecureStore (localStorage on web)
 - Clock tab: clock in / start+end break / clock out + live timer
+- Clock: today’s **planned vs actual** + break-rule hint (`GET /breaks/rules`)
+- Shifts tab: list your planned/cancelled shifts (`GET /shifts/my`)
+- History tab: entries with **In/Out**, status, **break + worked minutes** from API
 - Profile: name/email + log out
-- Shifts / History tabs are still placeholders
 
 ## Structure
 
@@ -42,10 +44,11 @@ Restart Expo after changing `.env`.
 App.tsx                      # Auth gate: Login or Tabs
 src/
   context/auth-context.tsx   # token + user (who is logged in)
-  hooks/use-clock-session.ts # clock business logic
+  hooks/                     # clock + list loaders
   screens/                   # UI only
-  api/                       # HTTP helpers
-  lib/secure-store.ts        # JWT storage
+  api/                       # HTTP helpers (auth, shifts, time-entries)
+  ui/                        # AppButton, EmptyState, StatusBadge, …
+  theme/tokens.ts            # colors / type / spacing
   navigation/root-tabs.tsx   # bottom tabs
 ```
 
