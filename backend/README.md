@@ -181,6 +181,27 @@ try {
 } catch { $_.ErrorDetails.Message }
 ```
 
+## Reports API (smoke test)
+
+```powershell
+$admin = Invoke-RestMethod -Uri http://localhost:3000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"admin@orderking.local","password":"Password123!"}'
+$adminToken = $admin.accessToken
+$emp = Invoke-RestMethod -Uri http://localhost:3000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"employee1@orderking.local","password":"Password123!"}'
+$empToken = $emp.accessToken
+
+# KPI summary (default: this UTC week Monday → now)
+Invoke-RestMethod -Uri http://localhost:3000/reports/summary -Headers @{ Authorization = "Bearer $adminToken" }
+
+# CSV download
+Invoke-WebRequest -Uri http://localhost:3000/reports/export -Headers @{ Authorization = "Bearer $adminToken" } -OutFile .\time-entries.csv
+
+# Fail closed: employee → 403
+try { Invoke-RestMethod -Uri http://localhost:3000/reports/summary -Headers @{ Authorization = "Bearer $empToken" } } catch { $_.ErrorDetails.Message }
+
+# Fail closed: no token → 401
+try { Invoke-RestMethod -Uri http://localhost:3000/reports/summary } catch { $_.ErrorDetails.Message }
+```
+
 ## Failure notes
 
 - Missing `.env` keys → seed exits with code 1 (fail closed).
@@ -196,3 +217,5 @@ try {
 - Approve an already approved entry → `409`.
 - Correct without `correctionNote` → `400`.
 - Employee hitting admin time-entry routes → `403`.
+- Employee hitting `/reports/summary` or `/reports/export` → `403`.
+- Report `to` before `from` → `400`.
