@@ -154,6 +154,33 @@ try { Invoke-RestMethod -Uri http://localhost:3000/shifts -Headers @{ Authorizat
 try { Invoke-RestMethod -Uri http://localhost:3000/shifts/my } catch { $_.ErrorDetails.Message }
 ```
 
+## Admin time-entry review (smoke test)
+
+```powershell
+$admin = Invoke-RestMethod -Uri http://localhost:3000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"admin@orderking.local","password":"Password123!"}'
+$adminToken = $admin.accessToken
+$emp = Invoke-RestMethod -Uri http://localhost:3000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"employee1@orderking.local","password":"Password123!"}'
+$empToken = $emp.accessToken
+
+$list = Invoke-RestMethod -Uri "http://localhost:3000/time-entries?status=pending&limit=5" -Headers @{ Authorization = "Bearer $adminToken" }
+$pending = $list.items | Where-Object { $_.clock_out } | Select-Object -First 1
+Invoke-RestMethod -Uri "http://localhost:3000/time-entries/$($pending.id)/approve" -Method PATCH -ContentType "application/json" -Body "{}" -Headers @{ Authorization = "Bearer $adminToken" }
+
+$toCorrect = ($list.items | Where-Object { $_.id -ne $pending.id -and $_.clock_out } | Select-Object -First 1)
+Invoke-RestMethod -Uri "http://localhost:3000/time-entries/$($toCorrect.id)/correct" -Method PATCH -ContentType "application/json" -Headers @{ Authorization = "Bearer $adminToken" } -Body '{"correctionNote":"Adjusted clock-out after forgotten punch."}'
+
+# Fail closed: employee on admin list → 403
+try { Invoke-RestMethod -Uri http://localhost:3000/time-entries -Headers @{ Authorization = "Bearer $empToken" } } catch { $_.ErrorDetails.Message }
+
+# Fail closed: no token → 401
+try { Invoke-RestMethod -Uri http://localhost:3000/time-entries } catch { $_.ErrorDetails.Message }
+
+# Fail closed: correct without note → 400
+try {
+  Invoke-RestMethod -Uri "http://localhost:3000/time-entries/$($pending.id)/correct" -Method PATCH -ContentType "application/json" -Headers @{ Authorization = "Bearer $adminToken" } -Body '{}'
+} catch { $_.ErrorDetails.Message }
+```
+
 ## Failure notes
 
 - Missing `.env` keys → seed exits with code 1 (fail closed).
@@ -165,3 +192,7 @@ try { Invoke-RestMethod -Uri http://localhost:3000/shifts/my } catch { $_.ErrorD
 - Clock-out with no open entry → `400`.
 - Employee hitting admin shift routes → `403`.
 - Unknown shift id on PATCH → `404`.
+- Approve/correct an open time entry → `400`.
+- Approve an already approved entry → `409`.
+- Correct without `correctionNote` → `400`.
+- Employee hitting admin time-entry routes → `403`.

@@ -1,10 +1,18 @@
 import type { FastifyInstance } from "fastify";
-import { authMiddleware } from "../../middlewares/auth.middleware";
+import {
+  authMiddleware,
+  authorizationMiddleware,
+} from "../../middlewares/auth.middleware";
 import { validationMiddleware } from "../../middlewares/validation.middleware";
 import { AppError } from "../../utils/response/error.response";
+import { ROLES } from "../../common/enums/roles.enum";
 import {
+  adminEntriesQuerySchema,
+  correctTimeEntrySchema,
   myEntriesQuerySchema,
   timeEntryIdParamsSchema,
+  type AdminEntriesQuery,
+  type CorrectTimeEntryBody,
   type MyEntriesQuery,
   type TimeEntryIdParams,
 } from "./schema/time-entries.validation";
@@ -67,6 +75,57 @@ export async function timeEntriesRoutes(app: FastifyInstance) {
       }
       const { id } = request.params as TimeEntryIdParams;
       return breaksService.startBreak(request.authUser, id);
+    },
+  );
+
+  app.get(
+    "/",
+    {
+      preHandler: [
+        authMiddleware,
+        authorizationMiddleware([ROLES.ADMIN]),
+        validationMiddleware(adminEntriesQuerySchema),
+      ],
+    },
+    async (request) => {
+      return timeEntriesService.listAll(request.query as AdminEntriesQuery);
+    },
+  );
+
+  app.patch(
+    "/:id/approve",
+    {
+      preHandler: [
+        authMiddleware,
+        authorizationMiddleware([ROLES.ADMIN]),
+        validationMiddleware(timeEntryIdParamsSchema),
+      ],
+    },
+    async (request) => {
+      const { id } = request.params as TimeEntryIdParams;
+      return timeEntriesService.approve(id);
+    },
+  );
+
+  app.patch(
+    "/:id/correct",
+    {
+      preHandler: [
+        authMiddleware,
+        authorizationMiddleware([ROLES.ADMIN]),
+        validationMiddleware(correctTimeEntrySchema),
+      ],
+    },
+    async (request) => {
+      if (!request.authUser) {
+        throw new AppError(401, "Unauthorized", "Authentication required");
+      }
+      const { id } = request.params as TimeEntryIdParams;
+      return timeEntriesService.correct(
+        request.authUser,
+        id,
+        request.body as CorrectTimeEntryBody,
+      );
     },
   );
 }
