@@ -125,8 +125,11 @@ Invoke-RestMethod -Uri "http://localhost:3000/breaks/$($break.id)/end" -Method P
 # Clock out (may include breakRuleWarning)
 Invoke-RestMethod -Uri http://localhost:3000/time-entries/clock-out -Method POST -ContentType "application/json" -Body "{}" -Headers @{ Authorization = "Bearer $token" }
 
-# My entries
+# My entries (each item includes break_minutes + worked_minutes)
 Invoke-RestMethod -Uri "http://localhost:3000/time-entries/my?page=1&limit=10" -Headers @{ Authorization = "Bearer $token" }
+
+# Active break rule (for mobile Clock hint)
+Invoke-RestMethod -Uri http://localhost:3000/breaks/rules -Headers @{ Authorization = "Bearer $token" }
 ```
 
 ## Shifts API (smoke test)
