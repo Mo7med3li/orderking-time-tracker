@@ -2,29 +2,27 @@ import { useMemo, useState } from "react";
 import { useForm } from "@tanstack/react-form";
 import type { SortingState } from "@tanstack/react-table";
 import { z } from "zod";
+import { Alert } from "@/components/alert";
+import { Badge } from "@/components/badge";
+import { Button } from "@/components/button";
+import { Card } from "@/components/card";
+import { BarChartView, LineChartView } from "@/components/chart";
+import { ConfirmModal } from "@/components/confirm-modal";
 import {
-  Alert,
-  Badge,
-  BarChartView,
-  Button,
-  Card,
-  ConfirmModal,
   DataTable,
-  EmptyState,
-  FilterBar,
-  FormModal,
-  Input,
-  LineChartView,
-  Modal,
-  PageHeader,
-  PasswordInput,
-  SearchField,
-  Select,
-  StatTile,
-  StatTileGrid,
-  fieldError,
   type DataTableColumnDef,
-} from "@/components/v2";
+} from "@/components/data-table";
+import { EmptyState } from "@/components/empty-state";
+import { FilterBar } from "@/components/filter-bar";
+import { fieldError } from "@/components/form-field-error";
+import { FormModal } from "@/components/form-modal";
+import { Input } from "@/components/input";
+import { Modal } from "@/components/modal";
+import { PageHeader } from "@/components/page-header";
+import { PasswordInput } from "@/components/password-input";
+import { SearchField } from "@/components/search-field";
+import { Select } from "@/components/select";
+import { StatTile, StatTileGrid } from "@/components/stat-tile";
 
 type SampleRow = {
   id: string;
