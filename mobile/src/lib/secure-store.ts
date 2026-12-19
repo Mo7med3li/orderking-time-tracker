@@ -1,16 +1,16 @@
-import * as SecureStore from "expo-secure-store";
+import { kvDelete, kvGet, kvSet } from "./kv-store";
 
 const TOKEN_KEY = "orderking_employee_token";
 
-/** JWT lives here — not AsyncStorage. */
+/** JWT lives here — SecureStore on device, localStorage on web. */
 export async function saveToken(token: string) {
-  await SecureStore.setItemAsync(TOKEN_KEY, token);
+  await kvSet(TOKEN_KEY, token);
 }
 
 export async function getToken() {
-  return SecureStore.getItemAsync(TOKEN_KEY);
+  return kvGet(TOKEN_KEY);
 }
 
 export async function clearToken() {
-  await SecureStore.deleteItemAsync(TOKEN_KEY);
+  await kvDelete(TOKEN_KEY);
 }
