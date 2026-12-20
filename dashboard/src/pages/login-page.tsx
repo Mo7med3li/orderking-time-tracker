@@ -11,6 +11,7 @@ import { Card } from "@/components/card";
 import { fieldError } from "@/components/form-field-error";
 import { Input } from "@/components/input";
 import { PasswordInput } from "@/components/password-input";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { isAdmin, setAuthToken } from "@/lib/auth";
 
 const loginFormSchema = z.object({
@@ -61,35 +62,38 @@ export function LoginPage() {
   });
 
   return (
-    <main className="min-h-screen bg-slate-100 lg:grid lg:grid-cols-[minmax(280px,420px)_1fr]">
-      <aside className="hidden flex-col justify-between bg-slate-900 px-10 py-12 text-white lg:flex">
+    <main className="relative min-h-screen bg-background lg:grid lg:grid-cols-[minmax(280px,420px)_1fr]">
+      <div className="absolute top-4 right-4 z-10">
+        <ThemeToggle />
+      </div>
+      <aside className="hidden flex-col justify-between bg-primary px-10 py-12 text-primary-foreground lg:flex">
         <div>
-          <p className="text-sm font-semibold tracking-[0.2em] text-slate-300">
+          <p className="text-sm font-semibold tracking-[0.2em] text-primary-foreground/70">
             ORDERKING
           </p>
           <h1 className="mt-8 text-4xl font-semibold leading-tight">
             Time on the floor, reviewed in one place.
           </h1>
-          <p className="mt-4 max-w-sm text-sm leading-6 text-slate-300">
+          <p className="mt-4 max-w-sm text-sm leading-6 text-primary-foreground/70">
             Approve entries, check shifts, and read weekly hours from the admin
             dashboard.
           </p>
         </div>
-        <p className="flex items-center gap-2 text-sm text-slate-300">
+        <p className="flex items-center gap-2 text-sm text-primary-foreground/70">
           <ShieldCheck className="size-4" aria-hidden />
           Admin access only
         </p>
       </aside>
 
       <section className="flex min-h-screen items-center justify-center px-4 py-10">
-        <Card className="w-full max-w-md border-slate-200 p-8 shadow-sm">
-          <p className="text-xs font-semibold tracking-[0.18em] text-slate-500 lg:hidden">
+        <Card className="w-full max-w-md p-8 shadow-sm">
+          <p className="text-xs font-semibold tracking-[0.18em] text-muted-foreground lg:hidden">
             ORDERKING
           </p>
-          <h2 className="mt-2 text-2xl font-semibold text-slate-900 lg:mt-0">
+          <h2 className="mt-2 text-2xl font-semibold text-foreground lg:mt-0">
             Sign in
           </h2>
-          <p className="mt-2 text-sm text-slate-600">
+          <p className="mt-2 text-sm text-muted-foreground">
             Use an admin email and password to open the dashboard.
           </p>
 
@@ -180,7 +184,7 @@ export function LoginPage() {
             </form.Subscribe>
           </form>
 
-          <p className="mt-6 text-xs leading-5 text-slate-500">
+          <p className="mt-6 text-xs leading-5 text-muted-foreground">
             Employees cannot use this dashboard. Clock in from the mobile app.
           </p>
         </Card>
