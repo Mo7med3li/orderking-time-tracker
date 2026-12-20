@@ -95,7 +95,12 @@ export function ShiftsTable({
       noun="shifts"
       rowActions={(row) => (
         <div className="flex justify-end gap-2">
-          <Button size="sm" variant="outline" onClick={() => onEdit(row)}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={row.status === "cancelled"}
+            onClick={() => onEdit(row)}
+          >
             Edit
           </Button>
           <Button

@@ -4,7 +4,8 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { Dialog as DialogPrimitive } from "radix-ui"
 
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/button"
+import { IconButton } from "@/components/icon-button"
 import { XIcon } from "lucide-react"
 
 function Dialog({
@@ -69,15 +70,13 @@ function DialogContent({
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close data-slot="dialog-close" asChild>
-            <Button
+            <IconButton
               variant="ghost"
+              size="sm"
+              label="Close"
+              icon={<XIcon className="size-4" />}
               className="absolute top-2 right-2"
-              size="icon-sm"
-            >
-              <XIcon
-              />
-              <span className="sr-only">Close</span>
-            </Button>
+            />
           </DialogPrimitive.Close>
         )}
       </DialogPrimitive.Content>

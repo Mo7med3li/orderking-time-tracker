@@ -123,6 +123,7 @@ export function ShiftsPage() {
           void shiftsQuery.refetch();
         }}
         onEdit={(shift) => {
+          if (shift.status === "cancelled") return;
           setEditTarget(shift);
           setFormOpen(true);
         }}

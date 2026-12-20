@@ -1,8 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/button";
-import { OverviewCharts } from "@/components/dashboard/overview-charts";
+import { OverviewCharts } from "@/components/dashboard/charts/overview-charts";
 import { OverviewSkeleton } from "@/components/dashboard/skeletons/overview-skeleton";
-import { OverviewTiles } from "@/components/dashboard/overview-tiles";
+import { OverviewTiles } from "@/components/dashboard/tiles/overview-tiles";
 import { EmptyState } from "@/components/empty-state";
 import { PageHeader } from "@/components/page-header";
 import { useReportsOverview } from "@/hooks/use-reports-overview";
