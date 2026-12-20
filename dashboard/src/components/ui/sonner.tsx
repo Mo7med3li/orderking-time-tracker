@@ -7,12 +7,15 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useTheme } from "@/providers/theme-provider";
 
 /** App-wide toast host. QueryProvider writes mutation toasts here. */
 const Toaster = ({ ...props }: ToasterProps) => {
+  const { theme } = useTheme();
+
   return (
     <Sonner
-      theme="light"
+      theme={theme}
       className="toaster group"
       position="bottom-right"
       icons={{
