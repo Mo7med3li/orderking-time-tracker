@@ -1,23 +1,13 @@
 import { useState } from "react";
-import { useForm } from "@tanstack/react-form";
 import { useNavigate } from "@tanstack/react-router";
 import axios from "axios";
-import { Lock, Mail, ShieldCheck } from "lucide-react";
-import { z } from "zod";
+import { ShieldCheck } from "lucide-react";
 import { loginApi } from "@/apis/auth.api";
-import { Alert } from "@/components/alert";
-import { Button } from "@/components/button";
 import { Card } from "@/components/card";
-import { fieldError } from "@/components/form-field-error";
-import { Input } from "@/components/input";
-import { PasswordInput } from "@/components/password-input";
+import { LoginForm } from "@/components/login/forms/login-form";
+import type { LoginFormValues } from "@/components/login/schema/login-form.schema";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { isAdmin, setAuthToken } from "@/lib/auth";
-
-const loginFormSchema = z.object({
-  email: z.string().min(1, "Email is required").email("Valid email is required"),
-  password: z.string().min(1, "Password is required"),
-});
 
 function loginErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
@@ -30,36 +20,24 @@ function loginErrorMessage(error: unknown): string {
   return "Could not sign in. Try again.";
 }
 
-function isLoginFormValid(values: { email: string; password: string }) {
-  return loginFormSchema.safeParse(values).success;
-}
-
 export function LoginPage() {
   const navigate = useNavigate();
   const [formError, setFormError] = useState<string | null>(null);
 
-  const form = useForm({
-    defaultValues: { email: "", password: "" },
-    validators: {
-      onChange: loginFormSchema,
-      onSubmit: loginFormSchema,
-    },
-    onSubmit: async ({ value }) => {
-      setFormError(null);
-      try {
-        const result = await loginApi(value);
-        if (!isAdmin(result.user)) {
-          setAuthToken(null);
-          setFormError("This dashboard is for admins. Employees should use the mobile app.");
-          return;
-        }
-        setAuthToken(result.accessToken);
-        await navigate({ to: "/dashboard" });
-      } catch (error) {
-        setFormError(loginErrorMessage(error));
+  async function handleLogin(value: LoginFormValues) {
+    try {
+      const result = await loginApi(value);
+      if (!isAdmin(result.user)) {
+        setAuthToken(null);
+        setFormError("This dashboard is for admins. Employees should use the mobile app.");
+        return;
       }
-    },
-  });
+      setAuthToken(result.accessToken);
+      await navigate({ to: "/dashboard" });
+    } catch (error) {
+      setFormError(loginErrorMessage(error));
+    }
+  }
 
   return (
     <main className="relative min-h-screen bg-background lg:grid lg:grid-cols-[minmax(280px,420px)_1fr]">
@@ -97,92 +75,11 @@ export function LoginPage() {
             Use an admin email and password to open the dashboard.
           </p>
 
-          <form
-            className="mt-6 flex flex-col gap-4"
-            noValidate
-            onSubmit={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              void form.handleSubmit();
-            }}
-          >
-            {formError ? (
-              <Alert tone="error" title="Sign in failed">
-                {formError}
-              </Alert>
-            ) : null}
-
-            <form.Subscribe
-              selector={(state) => ({ isSubmitting: state.isSubmitting })}
-            >
-              {({ isSubmitting }) => (
-                <>
-                  <form.Field name="email">
-                    {(field) => (
-                      <Input
-                        label="Email"
-                        type="email"
-                        autoComplete="username"
-                        autoFocus
-                        required
-                        disabled={isSubmitting}
-                        placeholder="admin@company.com"
-                        iconLeading={<Mail className="size-4" />}
-                        value={field.state.value}
-                        onBlur={field.handleBlur}
-                        onChange={(event) => {
-                          setFormError(null);
-                          field.handleChange(event.target.value);
-                        }}
-                        error={fieldError(field.state.meta)}
-                      />
-                    )}
-                  </form.Field>
-
-                  <form.Field name="password">
-                    {(field) => (
-                      <PasswordInput
-                        label="Password"
-                        required
-                        disabled={isSubmitting}
-                        placeholder="Enter your password"
-                        iconLeading={<Lock className="size-4" />}
-                        value={field.state.value}
-                        onBlur={field.handleBlur}
-                        onChange={(event) => {
-                          setFormError(null);
-                          field.handleChange(event.target.value);
-                        }}
-                        error={fieldError(field.state.meta)}
-                      />
-                    )}
-                  </form.Field>
-                </>
-              )}
-            </form.Subscribe>
-
-            <form.Subscribe
-              selector={(state) => ({
-                isSubmitting: state.isSubmitting,
-                values: state.values,
-              })}
-            >
-              {({ isSubmitting, values }) => {
-                const formValid = isLoginFormValid(values);
-                return (
-                  <Button
-                    type="submit"
-                    className="mt-1 w-full"
-                    size="lg"
-                    loading={isSubmitting}
-                    disabled={!formValid || isSubmitting}
-                  >
-                    {isSubmitting ? "Signing in…" : "Sign in"}
-                  </Button>
-                );
-              }}
-            </form.Subscribe>
-          </form>
+          <LoginForm
+            formError={formError}
+            onClearError={() => setFormError(null)}
+            onSubmit={handleLogin}
+          />
 
           <p className="mt-6 text-xs leading-5 text-muted-foreground">
             Employees cannot use this dashboard. Clock in from the mobile app.
