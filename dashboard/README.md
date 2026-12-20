@@ -28,12 +28,12 @@ src/
   pages/                        # screen UI: loading / error / success
   hooks/                        # TanStack Query hooks, e.g. use-reports-overview
   components/layout/            # sidebar shell
-  components/dashboard/         # dashboard overview tiles, charts, skeleton
+  components/dashboard/         # overview folders: tiles, charts, skeletons
+  components/login/             # login folders: schema, forms
   components/time-entries/      # feature folders: schema, forms, filters, tables, modals, skeletons
   components/shifts/            # feature folders: schema, forms, filters, tables, modals, skeletons
   components/reports/           # feature folders: filters, tiles, tables, skeletons
-  components/ui/                # shadcn primitives
-  components/                   # shared dashboard controls: button, field, modal, table, charts
+  components/                   # shared dashboard controls: button, field, modal, dialog, table, charts, toaster
   providers/query-provider.tsx  # QueryClient, mutation toasts, cache invalidation
   providers/theme-provider.tsx  # light / dark class on <html>, persisted choice
   lib/theme.ts                  # read / apply / store theme
