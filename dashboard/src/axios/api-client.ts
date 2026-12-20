@@ -38,6 +38,17 @@ export async function fetchData<T>(
   return response.data;
 }
 
+/** GET helper for non-JSON bodies such as CSV. Same auth and 401 handling as fetchData. */
+export async function fetchText(url: string): Promise<string> {
+  const response = await apiClient.request<string>({
+    url,
+    method: "GET",
+    responseType: "text",
+    transformResponse: [(data) => data],
+  });
+  return response.data;
+}
+
 export function getAuthToken() {
   return localStorage.getItem(TOKEN_KEY);
 }

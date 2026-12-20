@@ -31,6 +31,7 @@ src/
   components/dashboard/         # dashboard overview tiles, charts, skeleton
   components/time-entries/      # feature folders: schema, forms, filters, tables, modals, skeletons
   components/shifts/            # feature folders: schema, forms, filters, tables, modals, skeletons
+  components/reports/           # feature folders: filters, tiles, tables, skeletons
   components/ui/                # shadcn primitives
   components/                   # shared dashboard controls: button, field, modal, table, charts
   providers/query-provider.tsx  # QueryClient, mutation toasts, cache invalidation
