@@ -60,11 +60,40 @@
   --chart-positive: #15803d;
   --chart-negative: #dc2626;
   --chart-reference: #94a3b8;
+  color-scheme: light;
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
   font-weight: 400;
   color: var(--foreground);
   background-color: var(--background);
+}
+
+.dark {
+  --background: #020617;
+  --foreground: #f8fafc;
+  --card: #0f172a;
+  --card-foreground: #f8fafc;
+  --popover: #0f172a;
+  --popover-foreground: #f8fafc;
+  --primary: #f8fafc;
+  --primary-foreground: #0f172a;
+  --secondary: #1e293b;
+  --secondary-foreground: #f8fafc;
+  --muted: #1e293b;
+  --muted-foreground: #94a3b8;
+  --accent: #1e293b;
+  --accent-foreground: #f8fafc;
+  --destructive: #f87171;
+  --border: #1e293b;
+  --input: #334155;
+  --ring: #64748b;
+  --chart-grid: #1e293b;
+  --chart-axis: #334155;
+  --chart-label: #94a3b8;
+  --chart-positive: #4ade80;
+  --chart-negative: #f87171;
+  --chart-reference: #64748b;
+  color-scheme: dark;
 }
 
 body {
