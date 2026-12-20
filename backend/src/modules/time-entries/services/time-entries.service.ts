@@ -2,6 +2,7 @@ import { getSupabaseService } from "../../../lib/supabase";
 import { AppError } from "../../../utils/response/error.response";
 import type { AuthUser } from "../../../middlewares/auth.middleware";
 import { addUtcDays, startOfUtcDay } from "../../../utils/date/utc";
+import { attachEmployeeNames } from "../../auth/services/profile.helper";
 import type {
   AdminEntriesQuery,
   CorrectTimeEntryBody,
@@ -182,7 +183,8 @@ class TimeEntriesService {
       throw new AppError(500, "Internal Server Error", error.message);
     }
 
-    const items = await this.attachEmployeeNames(
+    const items = await attachEmployeeNames(
+      getSupabaseService(),
       await this.attachBreakSummaries((data ?? []) as TimeEntryRow[]),
     );
 
@@ -404,41 +406,6 @@ class TimeEntriesService {
         worked_minutes: workedMinutes,
       };
     });
-  };
-
-  /**
-   * Batch-loads profile names for the current admin page.
-   * Missing profiles stay visible as "Unknown" so one bad row does not hide the list.
-   */
-  private attachEmployeeNames = async (
-    entries: TimeEntryListItem[],
-  ): Promise<TimeEntryAdminListItem[]> => {
-    if (entries.length === 0) {
-      return [];
-    }
-
-    const supabase = getSupabaseService();
-    const userIds = [...new Set(entries.map((entry) => entry.user_id))];
-    const { data, error } = await supabase
-      .from("profiles")
-      .select("id, name")
-      .in("id", userIds);
-
-    if (error) {
-      throw new AppError(500, "Internal Server Error", error.message);
-    }
-
-    const nameByUser = new Map(
-      ((data ?? []) as { id: string; name: string }[]).map((profile) => [
-        profile.id,
-        profile.name,
-      ]),
-    );
-
-    return entries.map((entry) => ({
-      ...entry,
-      employeeName: nameByUser.get(entry.user_id) || "Unknown",
-    }));
   };
 
   /**

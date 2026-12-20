@@ -3,7 +3,7 @@ import { listEmployeesApi } from "@/apis/auth.api";
 
 export const employeesQueryKey = ["auth", "employees"] as const;
 
-/** Loads employee names for the time-entries filter. */
+/** Loads employee names for admin filters and create-shift. */
 export function useEmployees() {
   return useQuery({
     queryKey: employeesQueryKey,

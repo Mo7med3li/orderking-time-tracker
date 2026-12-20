@@ -147,6 +147,7 @@ $empId = $emp.user.id
 $start = (Get-Date).ToUniversalTime().AddDays(1).Date.AddHours(9).ToString("yyyy-MM-ddTHH:mm:ss.000Z")
 $end = (Get-Date).ToUniversalTime().AddDays(1).Date.AddHours(17).ToString("yyyy-MM-ddTHH:mm:ss.000Z")
 $created = Invoke-RestMethod -Uri http://localhost:3000/shifts -Method POST -ContentType "application/json" -Headers @{ Authorization = "Bearer $adminToken" } -Body (@{ userId = $empId; plannedStart = $start; plannedEnd = $end; location = "Main branch" } | ConvertTo-Json)
+# Admin list items include employeeName (missing profile → "Unknown")
 Invoke-RestMethod -Uri "http://localhost:3000/shifts?userId=$empId&limit=5" -Headers @{ Authorization = "Bearer $adminToken" }
 Invoke-RestMethod -Uri "http://localhost:3000/shifts/$($created.id)" -Method PATCH -ContentType "application/json" -Headers @{ Authorization = "Bearer $adminToken" } -Body '{"status":"cancelled"}'
 
