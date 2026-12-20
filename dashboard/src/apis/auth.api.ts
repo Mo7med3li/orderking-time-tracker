@@ -28,3 +28,12 @@ export function loginApi(payload: LoginPayload) {
 export function meApi() {
   return fetchData<PublicUser>("/auth/me", "GET");
 }
+
+export type EmployeeOption = {
+  id: string;
+  name: string;
+};
+
+export function listEmployeesApi() {
+  return fetchData<EmployeeOption[]>("/auth/employees", "GET");
+}

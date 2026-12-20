@@ -55,6 +55,7 @@ export function DataTable<T extends RowData>({
   rowActions,
   toolbarActions,
   noun = "records",
+  total,
 }: {
   data: T[];
   columns: DataTableColumnDef<T>[];
@@ -73,7 +74,10 @@ export function DataTable<T extends RowData>({
   rowActions?: (row: T) => React.ReactNode;
   toolbarActions?: React.ReactNode;
   noun?: string;
+  /** When set, `data` is already one server page and paging uses this total. */
+  total?: number;
 }) {
+  const serverPaged = total !== undefined;
   const table = useTable({
     features: dataTableFeatures,
     data: data.length ? data : (EMPTY_DATA as T[]),
@@ -81,7 +85,10 @@ export function DataTable<T extends RowData>({
     getRowId,
     state: {
       sorting,
-      pagination: { pageIndex: page - 1, pageSize },
+      pagination: {
+        pageIndex: serverPaged ? 0 : page - 1,
+        pageSize: serverPaged ? Math.max(data.length, 1) : pageSize,
+      },
     },
     onSortingChange: (updater) => {
       const next = typeof updater === "function" ? updater(sorting) : updater;
@@ -90,7 +97,8 @@ export function DataTable<T extends RowData>({
   });
 
   const rows = table.getRowModel().rows;
-  const pageCount = Math.max(1, Math.ceil(data.length / pageSize));
+  const recordCount = serverPaged ? total : data.length;
+  const pageCount = Math.max(1, Math.ceil(recordCount / pageSize));
 
   if (loading) {
     return (
@@ -132,7 +140,7 @@ export function DataTable<T extends RowData>({
 
   return (
     <TableCard>
-      <TableToolbar count={data.length} noun={noun} actions={toolbarActions} />
+      <TableToolbar count={recordCount} noun={noun} actions={toolbarActions} />
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead>
@@ -182,7 +190,7 @@ export function DataTable<T extends RowData>({
       <Pagination
         page={page}
         pageCount={pageCount}
-        total={data.length}
+        total={recordCount}
         pageSize={pageSize}
         onPageChange={onPageChange}
       />
