@@ -45,6 +45,35 @@ export type ReportsSummary = {
   lateToday: number;
 };
 
+export type ReportsOverviewDay = {
+  date: string;
+  hours: number;
+  overtimeHours: number;
+  lateCount: number;
+};
+
+export type ReportsStatusCount = {
+  status: "pending" | "approved" | "corrected";
+  count: number;
+};
+
+export type ReportsEmployeeHours = {
+  userId: string;
+  name: string;
+  hours: number;
+};
+
+export type ReportsOverview = ReportsSummary & {
+  lateThisWeek: number;
+  pendingApprovals: number;
+  correctedThisWeek: number;
+  plannedShifts: number;
+  cancelledShifts: number;
+  days: ReportsOverviewDay[];
+  statusMix: ReportsStatusCount[];
+  hoursByEmployee: ReportsEmployeeHours[];
+};
+
 type ComputedRow = {
   entry: TimeEntryRow;
   employeeName: string;
@@ -76,6 +105,120 @@ class ReportsService {
       hoursThisWeek: roundHours(workedMinutes),
       overtimeHours: roundHours(overtimeMinutes),
       lateToday,
+    };
+  };
+
+  /**
+   * Dashboard overview: summary tiles plus daily, status, and employee series.
+   * Reuses the same closed-entry hours math as summary and CSV export.
+   */
+  overview = async (query: ReportsQuery): Promise<ReportsOverview> => {
+    const window = resolveWindow(query);
+    const [rows, clockedInNow, lateToday, shiftCounts] = await Promise.all([
+      this.loadComputedRows(window.from, window.to),
+      this.countOpenEntries(),
+      this.countLateToday(),
+      this.countShiftsInWindow(window.from, window.to),
+    ]);
+
+    let workedMinutes = 0;
+    let overtimeMinutes = 0;
+    let lateThisWeek = 0;
+    let pendingApprovals = 0;
+    let correctedThisWeek = 0;
+    const statusCounts = { pending: 0, approved: 0, corrected: 0 };
+    const dayBuckets = new Map<
+      string,
+      { workedMinutes: number; overtimeMinutes: number; lateCount: number }
+    >();
+    const employeeMinutes = new Map<string, { name: string; minutes: number }>();
+
+    for (const date of eachUtcDate(window.from, window.to)) {
+      dayBuckets.set(date, {
+        workedMinutes: 0,
+        overtimeMinutes: 0,
+        lateCount: 0,
+      });
+    }
+
+    for (const row of rows) {
+      workedMinutes += row.workedMinutes;
+      overtimeMinutes += row.overtimeMinutes;
+      if (row.late) {
+        lateThisWeek += 1;
+      }
+
+      const status = row.entry.status;
+      if (status === "pending" || status === "approved" || status === "corrected") {
+        statusCounts[status] += 1;
+      }
+      if (status === "pending") {
+        pendingApprovals += 1;
+      }
+      if (status === "corrected") {
+        correctedThisWeek += 1;
+      }
+
+      const date = utcDateKey(row.entry.clock_in);
+      const bucket = dayBuckets.get(date) ?? {
+        workedMinutes: 0,
+        overtimeMinutes: 0,
+        lateCount: 0,
+      };
+      bucket.workedMinutes += row.workedMinutes;
+      bucket.overtimeMinutes += row.overtimeMinutes;
+      if (row.late) {
+        bucket.lateCount += 1;
+      }
+      dayBuckets.set(date, bucket);
+
+      const current = employeeMinutes.get(row.entry.user_id) ?? {
+        name: row.employeeName,
+        minutes: 0,
+      };
+      current.minutes += row.workedMinutes;
+      if (!current.name && row.employeeName) {
+        current.name = row.employeeName;
+      }
+      employeeMinutes.set(row.entry.user_id, current);
+    }
+
+    const days = [...dayBuckets.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([date, bucket]) => ({
+        date,
+        hours: roundHours(bucket.workedMinutes),
+        overtimeHours: roundHours(bucket.overtimeMinutes),
+        lateCount: bucket.lateCount,
+      }));
+
+    const hoursByEmployee = [...employeeMinutes.entries()]
+      .map(([userId, value]) => ({
+        userId,
+        name: value.name || "Unknown",
+        hours: roundHours(value.minutes),
+      }))
+      .sort((left, right) => right.hours - left.hours);
+
+    return {
+      from: window.from,
+      to: window.to,
+      clockedInNow,
+      hoursThisWeek: roundHours(workedMinutes),
+      overtimeHours: roundHours(overtimeMinutes),
+      lateToday,
+      lateThisWeek,
+      pendingApprovals,
+      correctedThisWeek,
+      plannedShifts: shiftCounts.planned,
+      cancelledShifts: shiftCounts.cancelled,
+      days,
+      statusMix: [
+        { status: "pending", count: statusCounts.pending },
+        { status: "approved", count: statusCounts.approved },
+        { status: "corrected", count: statusCounts.corrected },
+      ],
+      hoursByEmployee,
     };
   };
 
@@ -226,6 +369,44 @@ class ReportsService {
     }).length;
   };
 
+  private countShiftsInWindow = async (
+    from: string,
+    to: string,
+  ): Promise<{ planned: number; cancelled: number }> => {
+    const supabase = getSupabaseService();
+    let planned = 0;
+    let cancelled = 0;
+    let offset = 0;
+
+    for (;;) {
+      const { data, error } = await supabase
+        .from("shifts")
+        .select("status")
+        .gte("planned_start", from)
+        .lte("planned_start", to)
+        .range(offset, offset + REPORT_PAGE_SIZE - 1);
+
+      if (error) {
+        throw new AppError(500, "Internal Server Error", error.message);
+      }
+
+      const page = (data ?? []) as { status: string }[];
+      for (const row of page) {
+        if (row.status === "cancelled") {
+          cancelled += 1;
+        } else {
+          planned += 1;
+        }
+      }
+      if (page.length < REPORT_PAGE_SIZE) {
+        break;
+      }
+      offset += REPORT_PAGE_SIZE;
+    }
+
+    return { planned, cancelled };
+  };
+
   private loadBreaks = async (entryIds: string[]): Promise<BreakRow[]> => {
     if (entryIds.length === 0) {
       return [];
@@ -335,6 +516,21 @@ function computeOvertimeMinutes(
 
 function roundHours(minutes: number): number {
   return Math.round((minutes / 60) * 100) / 100;
+}
+
+function utcDateKey(iso: string): string {
+  return startOfUtcDay(new Date(iso)).toISOString().slice(0, 10);
+}
+
+function eachUtcDate(from: string, to: string): string[] {
+  const dates: string[] = [];
+  let cursor = startOfUtcDay(new Date(from));
+  const end = startOfUtcDay(new Date(to));
+  while (cursor.getTime() <= end.getTime()) {
+    dates.push(cursor.toISOString().slice(0, 10));
+    cursor = addUtcDays(cursor, 1);
+  }
+  return dates;
 }
 
 function csvEscape(value: string): string {

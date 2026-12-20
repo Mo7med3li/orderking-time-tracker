@@ -25,13 +25,15 @@ src/
   axios/api-client.ts           # Bearer + 401 → /login
   apis/                         # domain HTTP helpers (pages call these)
   routes/                       # TanStack file routes
-  pages/                        # screen UI
+  pages/                        # screen UI: loading / error / success
+  hooks/                        # TanStack Query hooks, e.g. use-reports-overview
   components/layout/            # sidebar shell
+  components/dashboard/         # dashboard overview tiles, charts, skeleton
   components/ui/                # shadcn primitives
   components/                   # shared dashboard controls: button, field, modal, table, charts
   providers/query-provider.tsx  # QueryClient, mutation toasts, cache invalidation
   lib/utils.ts                  # cn()
-  hooks/ store/ types/ utils/
+  store/ types/ utils/
 ```
 
 Mutation screens should set `meta.successMessage` / `meta.errorMessage` / `meta.invalidatesQueries`. The QueryProvider toasts those; pages should not toast mutations by hand. Query failures stay on the page (`EmptyState` error + retry).
