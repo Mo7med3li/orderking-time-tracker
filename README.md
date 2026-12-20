@@ -51,5 +51,5 @@ More employees: `employee2@orderking.local` … `employee5@orderking.local` (sam
 
 ## Videos
 
-- Walkthrough (4–5 min) — link TBD
-- Strength showcase (Mobile, 2–3 min) — link TBD
+- Walkthrough (4–5 min) — [Walkthrough_time_tracker.mp4](https://drive.google.com/file/d/1af5_LTXgrdtUJEf6l32xadSg_UnZf_Bt/view?usp=sharing)
+- Strength showcase (Dashboard, 2–3 min) — [Strength showcase.mp4](https://drive.google.com/file/d/1OXIT56k8V5qo1RREOC3FgxKNKhdcxOIE/view?usp=sharing)
