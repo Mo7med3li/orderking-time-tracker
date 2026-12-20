@@ -38,6 +38,10 @@ export async function fetchData<T>(
   return response.data;
 }
 
+export function getAuthToken() {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
 export function setAuthToken(token: string | null) {
   if (token) {
     localStorage.setItem(TOKEN_KEY, token);
