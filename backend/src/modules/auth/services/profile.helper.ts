@@ -57,3 +57,38 @@ export function toPublicUser(profile: ProfileRow, email: string): PublicUser {
 export function isRole(value: string): value is Role {
   return value === ROLES.EMPLOYEE || value === ROLES.ADMIN;
 }
+
+/**
+ * Batch-loads profile names for an admin list page.
+ * Missing profiles stay visible as "Unknown" so one bad row does not hide the list.
+ */
+export async function attachEmployeeNames<T extends { user_id: string }>(
+  supabase: SupabaseClient,
+  rows: T[],
+): Promise<Array<T & { employeeName: string }>> {
+  if (rows.length === 0) {
+    return [];
+  }
+
+  const userIds = [...new Set(rows.map((row) => row.user_id))];
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("id, name")
+    .in("id", userIds);
+
+  if (error) {
+    throw new AppError(500, "Internal Server Error", error.message);
+  }
+
+  const nameByUser = new Map(
+    ((data ?? []) as { id: string; name: string }[]).map((profile) => [
+      profile.id,
+      profile.name,
+    ]),
+  );
+
+  return rows.map((row) => ({
+    ...row,
+    employeeName: nameByUser.get(row.user_id) || "Unknown",
+  }));
+}

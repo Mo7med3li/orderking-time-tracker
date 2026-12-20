@@ -2,7 +2,10 @@ import { getSupabaseService } from "../../../lib/supabase";
 import { AppError } from "../../../utils/response/error.response";
 import type { AuthUser } from "../../../middlewares/auth.middleware";
 import { addUtcDays, startOfUtcDay } from "../../../utils/date/utc";
-import { loadProfileOrThrow } from "../../auth/services/profile.helper";
+import {
+  attachEmployeeNames,
+  loadProfileOrThrow,
+} from "../../auth/services/profile.helper";
 import type {
   AdminShiftsQuery,
   CreateShiftBody,
@@ -19,6 +22,11 @@ export type ShiftRow = {
   status: "planned" | "cancelled";
   created_at: string;
   updated_at: string;
+};
+
+/** Admin list row: shift plus the employee display name. */
+export type ShiftAdminListItem = ShiftRow & {
+  employeeName: string;
 };
 
 class ShiftsService {
@@ -80,8 +88,13 @@ class ShiftsService {
       throw new AppError(500, "Internal Server Error", error.message);
     }
 
+    const items = await attachEmployeeNames(
+      supabase,
+      (data ?? []) as ShiftRow[],
+    );
+
     return {
-      items: (data ?? []) as ShiftRow[],
+      items,
       page,
       limit,
       total: count ?? 0,
