@@ -40,7 +40,7 @@ export function StatTile({
           brand
             ? "text-primary-foreground"
             : tone === "warning"
-              ? "text-amber-600"
+              ? "text-amber-600 dark:text-amber-400"
               : "text-foreground",
         )}
       >

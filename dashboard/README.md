@@ -35,6 +35,8 @@ src/
   components/ui/                # shadcn primitives
   components/                   # shared dashboard controls: button, field, modal, table, charts
   providers/query-provider.tsx  # QueryClient, mutation toasts, cache invalidation
+  providers/theme-provider.tsx  # light / dark class on <html>, persisted choice
+  lib/theme.ts                  # read / apply / store theme
   lib/utils.ts                  # cn()
   store/ types/ utils/
 ```
@@ -42,3 +44,5 @@ src/
 Mutation screens should set `meta.successMessage` / `meta.errorMessage` / `meta.invalidatesQueries`. The QueryProvider toasts those; pages should not toast mutations by hand. Query failures stay on the page (`EmptyState` error + retry).
 
 Charts read colors only from `chart-theme`. Bars start at zero. Every chart can switch to a table of the same numbers.
+
+Theme is Light or Dark. The choice is stored in `localStorage` as `orderking_admin_theme`. Missing or blocked storage falls back to Light. The shell and login page share one toggle.

@@ -50,7 +50,7 @@ export function EmptyState({
         className={cn(
           "flex size-12 items-center justify-center rounded-full",
           variant === "error"
-            ? "bg-red-50 text-destructive"
+            ? "bg-red-50 text-destructive dark:bg-red-950"
             : "bg-muted text-muted-foreground",
         )}
       >
