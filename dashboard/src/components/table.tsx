@@ -77,7 +77,7 @@ export function TableHeaderCell({
   return (
     <th
       className={cn(
-        "h-11 px-4 text-left text-xs font-medium text-muted-foreground",
+        "h-11 whitespace-nowrap px-4 text-left text-xs font-medium text-muted-foreground",
         align === "right" && "text-right",
         className,
       )}
@@ -119,7 +119,7 @@ export function TableCell({
   return (
     <td
       className={cn(
-        "h-[52px] px-4 text-sm text-foreground",
+        "h-[52px] whitespace-nowrap px-4 text-sm text-foreground",
         align === "right" && "text-right tabular-nums",
         className,
       )}
