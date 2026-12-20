@@ -1,4 +1,9 @@
-import { fetchData } from "@/axios/api-client";
+import { fetchData, fetchText } from "@/axios/api-client";
+
+export type ReportsQuery = {
+  from?: string;
+  to?: string;
+};
 
 export type ReportsSummary = {
   from: string;
@@ -38,10 +43,30 @@ export type ReportsOverview = ReportsSummary & {
   hoursByEmployee: ReportsEmployeeHours[];
 };
 
+function toQueryString(query: ReportsQuery = {}) {
+  const params = new URLSearchParams();
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  const encoded = params.toString();
+  return encoded ? `?${encoded}` : "";
+}
+
 export function summaryReportApi() {
   return fetchData<ReportsSummary>("/reports/summary", "GET");
 }
 
-export function overviewReportApi() {
-  return fetchData<ReportsOverview>("/reports/overview", "GET");
+export function overviewReportApi(query: ReportsQuery = {}) {
+  return fetchData<ReportsOverview>(
+    `/reports/overview${toQueryString(query)}`,
+    "GET",
+  );
+}
+
+/** Downloads the server CSV for the same window as overview. */
+export async function exportReportApi(query: ReportsQuery = {}) {
+  const csv = await fetchText(`/reports/export${toQueryString(query)}`);
+  if (!csv.trim() || csv.trim().startsWith("{")) {
+    throw new Error("Export did not return CSV");
+  }
+  return csv;
 }

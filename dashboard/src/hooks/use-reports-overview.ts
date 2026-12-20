@@ -1,12 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
-import { overviewReportApi } from "@/apis/reports.api";
+import {
+  overviewReportApi,
+  type ReportsQuery,
+} from "@/apis/reports.api";
 
 export const reportsOverviewQueryKey = ["reports", "overview"] as const;
 
-/** Loads the admin dashboard overview for the default reports window. */
-export function useReportsOverview() {
+export function reportsOverviewQueryKeyFor(query?: ReportsQuery) {
+  return query
+    ? ([...reportsOverviewQueryKey, query] as const)
+    : reportsOverviewQueryKey;
+}
+
+/** Loads overview totals and daily rows. Dashboard omits the window; Reports passes one. */
+export function useReportsOverview(query?: ReportsQuery) {
   return useQuery({
-    queryKey: reportsOverviewQueryKey,
-    queryFn: overviewReportApi,
+    queryKey: reportsOverviewQueryKeyFor(query),
+    queryFn: () => overviewReportApi(query),
   });
 }
