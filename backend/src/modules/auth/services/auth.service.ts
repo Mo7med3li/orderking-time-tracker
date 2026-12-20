@@ -157,6 +157,24 @@ class AuthService {
     const profile = await loadProfileOrThrow(service, authUser.id);
     return toPublicUser(profile, authUser.email);
   };
+
+  /**
+   * Admin employee picker. Returns id + name only; emails stay off this list.
+   */
+  listEmployees = async (): Promise<{ id: string; name: string }[]> => {
+    const service = getSupabaseService();
+    const { data, error } = await service
+      .from("profiles")
+      .select("id, name")
+      .eq("role", ROLES.EMPLOYEE)
+      .order("name", { ascending: true });
+
+    if (error) {
+      throw new AppError(500, "Internal Server Error", error.message);
+    }
+
+    return (data ?? []) as { id: string; name: string }[];
+  };
 }
 
 export default new AuthService();

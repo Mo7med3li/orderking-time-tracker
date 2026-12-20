@@ -1,7 +1,11 @@
 import type { FastifyInstance } from "fastify";
-import { authMiddleware } from "../../middlewares/auth.middleware";
+import {
+  authMiddleware,
+  authorizationMiddleware,
+} from "../../middlewares/auth.middleware";
 import { validationMiddleware } from "../../middlewares/validation.middleware";
 import { AppError } from "../../utils/response/error.response";
+import { ROLES } from "../../common/enums/roles.enum";
 import authService from "./services/auth.service";
 import {
   forgotPasswordSchema,
@@ -55,4 +59,17 @@ export async function authRoutes(app: FastifyInstance) {
     }
     return authService.me(request.authUser);
   });
+
+  app.get(
+    "/employees",
+    {
+      preHandler: [
+        authMiddleware,
+        authorizationMiddleware([ROLES.ADMIN]),
+      ],
+    },
+    async () => {
+      return authService.listEmployees();
+    },
+  );
 }

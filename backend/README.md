@@ -165,6 +165,7 @@ $adminToken = $admin.accessToken
 $emp = Invoke-RestMethod -Uri http://localhost:3000/auth/login -Method POST -ContentType "application/json" -Body '{"email":"employee1@orderking.local","password":"Password123!"}'
 $empToken = $emp.accessToken
 
+Invoke-RestMethod -Uri http://localhost:3000/auth/employees -Headers @{ Authorization = "Bearer $adminToken" }
 $list = Invoke-RestMethod -Uri "http://localhost:3000/time-entries?status=pending&limit=5" -Headers @{ Authorization = "Bearer $adminToken" }
 $pending = $list.items | Where-Object { $_.clock_out } | Select-Object -First 1
 Invoke-RestMethod -Uri "http://localhost:3000/time-entries/$($pending.id)/approve" -Method PATCH -ContentType "application/json" -Body "{}" -Headers @{ Authorization = "Bearer $adminToken" }
@@ -174,6 +175,7 @@ Invoke-RestMethod -Uri "http://localhost:3000/time-entries/$($toCorrect.id)/corr
 
 # Fail closed: employee on admin list → 403
 try { Invoke-RestMethod -Uri http://localhost:3000/time-entries -Headers @{ Authorization = "Bearer $empToken" } } catch { $_.ErrorDetails.Message }
+try { Invoke-RestMethod -Uri http://localhost:3000/auth/employees -Headers @{ Authorization = "Bearer $empToken" } } catch { $_.ErrorDetails.Message }
 
 # Fail closed: no token → 401
 try { Invoke-RestMethod -Uri http://localhost:3000/time-entries } catch { $_.ErrorDetails.Message }
@@ -220,5 +222,6 @@ try { Invoke-RestMethod -Uri http://localhost:3000/reports/summary } catch { $_.
 - Approve an already approved entry → `409`.
 - Correct without `correctionNote` → `400`.
 - Employee hitting admin time-entry routes → `403`.
+- Employee hitting `GET /auth/employees` → `403`.
 - Employee hitting `/reports/summary` or `/reports/export` → `403`.
 - Report `to` before `from` → `400`.
