@@ -27,6 +27,14 @@ export async function reportsRoutes(app: FastifyInstance) {
   );
 
   app.get(
+    "/overview",
+    { preHandler: adminGuard },
+    async (request) => {
+      return reportsService.overview(request.query as ReportsQuery);
+    },
+  );
+
+  app.get(
     "/export",
     { preHandler: adminGuard },
     async (request, reply) => {
